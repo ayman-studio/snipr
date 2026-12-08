@@ -1,5 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { mountFlow } from './flow'
+import { useEffect, useState, type ReactNode } from 'react'
 import { readTotals, statsEnabled } from '../../core/stats'
 import { WHATS_NEW_EVENT } from '../events'
 import { FilmMark } from '../FilmMark'
@@ -99,23 +98,10 @@ export default function HomeSections({ onPick }: Props) {
     }
   }, [])
 
-  // The transition from the hero to these sections is plain DOM work, outside React (flow.ts).
-  const wrap = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const home = wrap.current?.closest<HTMLElement>('.home')
-    if (!home || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    return mountFlow(home)
-  }, [])
-
   return (
     <>
-      {/* The strip of film that runs along the hero's edge while it leaves. */}
-      <FilmStrip className="home-edge" />
-      <div className="hs-wrap" ref={wrap}>
       <div className="hs">
-        <section id="how" className="hs-section hs-how">
-          {/* The same strip, unrolling through the section as you scroll. */}
-          <FilmStrip className="hs-ribbon" unrolls />
+        <section id="how" className="hs-section">
           <p className="hs-eyebrow">how it works</p>
           <h2 className="hs-title">
             three steps. <em>no fourth.</em>
@@ -410,7 +396,6 @@ export default function HomeSections({ onPick }: Props) {
           <span>v{__APP_VERSION__}</span>
         </div>
       </footer>
-      </div>
     </>
   )
 }
@@ -475,48 +460,5 @@ function FooterColumn({ title, children }: { title: string; children: ReactNode 
         ))}
       </ul>
     </div>
-  )
-}
-
-/**
- * A strip of film in brushed metal, drawn along a path that flow.ts writes: black frames down the
- * middle, a row of perforations along each edge. With `unrolls`, a mask reveals it from its start.
- */
-function FilmStrip({ className, unrolls = false }: { className: string; unrolls?: boolean }) {
-  const id = useId()
-  const line = `#${id}line`
-  return (
-    <svg className={`film-strip ${className}`} fill="none" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id={`${id}metal`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="430" y2="130" spreadMethod="reflect">
-          <stop offset="0" stopColor="#6a6a6a" />
-          <stop offset="0.3" stopColor="#e9e9e9" />
-          <stop offset="0.55" stopColor="#8a8a8a" />
-          <stop offset="0.8" stopColor="#cfcfcf" />
-          <stop offset="1" stopColor="#7c7c7c" />
-        </linearGradient>
-        <path id={`${id}line`} className="film-line" />
-        {unrolls && (
-          <mask id={`${id}mask`} maskUnits="userSpaceOnUse" x="-5%" y="-5%" width="110%" height="110%">
-            <use href={line} className="film-reveal" stroke="#fff" strokeWidth="70" />
-          </mask>
-        )}
-      </defs>
-      <g mask={unrolls ? `url(#${id}mask)` : undefined}>
-        <use href={line} className="film-base" stroke={`url(#${id}metal)`} />
-        <use href={line} className="film-frames" />
-        {unrolls ? (
-          <>
-            <path className="film-holes" />
-            <path className="film-holes" />
-          </>
-        ) : (
-          <>
-            <use href={line} className="film-holes is-above" />
-            <use href={line} className="film-holes is-below" />
-          </>
-        )}
-      </g>
-    </svg>
   )
 }

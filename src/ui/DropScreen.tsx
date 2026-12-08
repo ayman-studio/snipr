@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useRef } from 'react'
+import { lazy, Suspense, useRef } from 'react'
 import { InfoBar } from './InfoBar'
 import { Wordmark } from './Wordmark'
 
@@ -78,10 +78,8 @@ export function DropScreen({ loading, error, onOpen }: Props) {
           </Suspense>
         </div>
         <h1 className="hero-title">
-          <Words text="the most effortless video editor" />{' '}
-          <span className="hero-title-muted">
-            <Words text="on the web." />
-          </span>
+          the most effortless video editor
+          <span className="hero-title-muted"> on the web.</span>
         </h1>
         <ul className="tags" aria-label="What you get">
           {TAGS.map((tag) => (
@@ -131,10 +129,6 @@ export function DropScreen({ loading, error, onOpen }: Props) {
 
         <InfoBar />
 
-        {/* Light and shade that travel with the wave when the hero leaves (home/flow.ts). */}
-        <div className="hero-sheen" aria-hidden="true">
-          <div />
-        </div>
       </main>
 
       {wantsGlow && (
@@ -174,16 +168,6 @@ export function DropScreen({ loading, error, onOpen }: Props) {
       />
     </div>
   )
-}
-
-/** One box per word: when the hero leaves, each word rides the wave on its own (home/flow.ts). */
-function Words({ text }: { text: string }) {
-  return text.split(' ').map((word, i) => (
-    <Fragment key={i}>
-      {i > 0 && ' '}
-      <span className="word">{word}</span>
-    </Fragment>
-  ))
 }
 
 function UploadIcon() {
