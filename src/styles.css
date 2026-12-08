@@ -282,31 +282,6 @@ button {
   background: radial-gradient(ellipse 52% 30% at 50% 40%, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.5) 55%, transparent 100%);
 }
 
-/* Light on one slope and shade on the other when the hero bends into a wave on its way out
-   (home/warp.ts, which adds this layer): one band per wave, on a strip wider than the hero that slides
-   sideways. Invisible while the page is at rest. */
-.hero-sheen {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.hero-sheen > div {
-  height: 100%;
-  background-image: linear-gradient(
-    90deg,
-    rgba(0, 0, 0, 0.34) 0%,
-    rgba(0, 0, 0, 0) 24%,
-    rgba(255, 255, 255, 0.08) 50%,
-    rgba(0, 0, 0, 0) 76%,
-    rgba(0, 0, 0, 0.34) 100%
-  );
-  background-repeat: repeat-x;
-}
-
 /* The light that trails behind the cursor (React Bits GlowCursor): one layer fixed over the window, so it
    follows the cursor over the hero and every section under it while you scroll. It only adds light, and
    takes no click and no drop. The selector has to outweigh the component's own `.glow-cursor`, whose

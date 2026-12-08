@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { canWarp, mountWarp } from './warp'
+import { useEffect, useState, type ReactNode } from 'react'
 import { readTotals, statsEnabled } from '../../core/stats'
 import { WHATS_NEW_EVENT } from '../events'
 import { FilmMark } from '../FilmMark'
@@ -99,16 +98,9 @@ export default function HomeSections({ onPick }: Props) {
     }
   }, [])
 
-  // The hero bends like a wave as it scrolls away: plain DOM work, outside React (warp.ts).
-  const sections = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const home = sections.current?.closest<HTMLElement>('.home')
-    if (home && canWarp()) return mountWarp(home)
-  }, [])
-
   return (
     <>
-      <div className="hs" ref={sections}>
+      <div className="hs">
         <section id="how" className="hs-section">
           <p className="hs-eyebrow">how it works</p>
           <h2 className="hs-title">

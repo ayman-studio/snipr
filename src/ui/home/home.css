@@ -5,9 +5,6 @@
 */
 
 .hs {
-  /* Over the hero: when it bends on its way out (warp.ts), the wave passes behind the first section. */
-  position: relative;
-  z-index: 1;
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
