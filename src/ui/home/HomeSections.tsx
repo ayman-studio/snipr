@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import Lenis from 'lenis'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { readTotals, statsEnabled } from '../../core/stats'
 import { WHATS_NEW_EVENT } from '../events'
 import { FilmMark } from '../FilmMark'
@@ -98,9 +99,38 @@ export default function HomeSections({ onPick }: Props) {
     }
   }, [])
 
+  // Smooth scrolling with the wheel on the home page (Lenis, MIT). It eases the scroll position over a
+  // few frames and only runs while the page moves. Touch screens keep their native scroll, and Lenis
+  // steps aside for people who asked for less motion. The "what's new" dialog scrolls on its own.
+  const sections = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const home = sections.current?.closest<HTMLElement>('.home')
+    if (!home || !sections.current) return
+    const lenis = new Lenis({
+      wrapper: home,
+      content: sections.current,
+      autoRaf: true,
+      prevent: (node) => node.closest('dialog') !== null,
+    })
+    // In-page links (footer: how it works, pricing, faq) glide too. Lenis's own `anchors` option lets the
+    // browser jump at the same time, which sends the page to the wrong place.
+    const onClick = (event: MouseEvent) => {
+      const link = (event.target as Element | null)?.closest<HTMLAnchorElement>('a[href^="#"]')
+      const target = link && document.getElementById(link.hash.slice(1))
+      if (!target) return
+      event.preventDefault()
+      lenis.scrollTo(target)
+    }
+    home.addEventListener('click', onClick)
+    return () => {
+      home.removeEventListener('click', onClick)
+      lenis.destroy()
+    }
+  }, [])
+
   return (
     <>
-      <div className="hs">
+      <div className="hs" ref={sections}>
         <section id="how" className="hs-section">
           <p className="hs-eyebrow">how it works</p>
           <h2 className="hs-title">

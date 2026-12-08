@@ -228,6 +228,11 @@ button {
   scroll-behavior: smooth;
 }
 
+/* Once Lenis drives the scroll (home/HomeSections.tsx), the browser must not smooth it a second time. */
+.home.lenis {
+  scroll-behavior: auto;
+}
+
 /* The hero fills the first screen; the sections under it (ui/home/) come when you scroll. */
 .hero {
   position: relative;
@@ -235,9 +240,10 @@ button {
   z-index: 2;
   isolation: isolate;
   background: var(--bg);
-  /* Its bottom edge shows it is a layer: a hairline, rounded corners and a shadow over the sections. */
-  border-bottom: 1px solid var(--line);
-  border-radius: 0 0 28px 28px;
+  /* Its bottom edge shows it is a layer: big rounded corners, a white line (.hero-edge) and a shadow
+     over the sections. */
+  --hero-radius: clamp(36px, 5vw, 80px);
+  border-radius: 0 0 var(--hero-radius) var(--hero-radius);
   box-shadow: 0 30px 60px rgba(0, 0, 0, 0.9);
   overflow: clip;
   flex: none;
@@ -299,6 +305,21 @@ button {
   inset: 0;
   z-index: 3;
   pointer-events: none;
+}
+
+/* The white line along the bottom of the hero: it follows the rounded corners and fades out as it goes
+   up the sides, so it never draws a bar along the edges of the window. */
+.hero-edge {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  height: calc(var(--hero-radius) * 2.5);
+  border: 1px solid #fff;
+  border-top: 0;
+  border-radius: 0 0 var(--hero-radius) var(--hero-radius);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 calc(100% - var(--hero-radius)));
+  mask-image: linear-gradient(to bottom, transparent, #000 calc(100% - var(--hero-radius)));
 }
 
 /* Simple parallax between the hero and the sections: the sections start half a screen

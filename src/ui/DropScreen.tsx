@@ -129,6 +129,7 @@ export function DropScreen({ loading, error, onOpen }: Props) {
 
         <InfoBar />
 
+        <div className="hero-edge" aria-hidden="true" />
       </main>
 
       {wantsGlow && (
