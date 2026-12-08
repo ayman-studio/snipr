@@ -1,0 +1,74 @@
+// Main-thread side of the media workers.
+
+import type { AnalyzeEvent, ExportEvent, ExportMode } from './protocol'
+
+export function analyze(file: File, thumbHeight: number, onEvent: (e: AnalyzeEvent) => void): () => void {
+  const worker = new Worker(new URL('./analyze.worker.ts', import.meta.url), { type: 'module' })
+  worker.onmessage = (ev: MessageEvent<AnalyzeEvent>) => onEvent(ev.data)
+  worker.onerror = (ev) => onEvent({ type: 'error', message: ev.message || 'Worker failed' })
+  worker.postMessage({ type: 'analyze', file, thumbHeight })
+  return () => worker.terminate()
+}
+
+export interface ExportJob {
+  done: Promise<{ blob: Blob; extension: string }>
+  cancel: () => void
+}
+
+export function startExport(
+  file: File,
+  ranges: [number, number][],
+  mode: ExportMode,
+  onProgress: (value: number) => void,
+): ExportJob {
+  const worker = new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' })
+  const done = new Promise<{ blob: Blob; extension: string }>((resolve, reject) => {
+    worker.onmessage = async (ev: MessageEvent<ExportEvent>) => {
+      const e = ev.data
+      if (e.type === 'progress') onProgress(e.value)
+      else if (e.type === 'error') {
+        worker.terminate()
+        reject(new Error(e.message))
+      } else if (e.type === 'done') {
+        worker.terminate()
+        try {
+          let blob: Blob
+          if (e.opfsName) {
+            const root = await navigator.storage.getDirectory()
+            const handle = await root.getFileHandle(e.opfsName)
+            blob = await handle.getFile()
+          } else {
+            blob = new Blob([e.buffer!], { type: e.mimeType })
+          }
+          resolve({ blob, extension: e.extension })
+        } catch (err) {
+          reject(err)
+        }
+      }
+    }
+    worker.onerror = (ev) => {
+      worker.terminate()
+      reject(new Error(ev.message || 'Export failed'))
+    }
+  })
+  worker.postMessage({ type: 'export', file, ranges, mode })
+  return { done, cancel: () => worker.postMessage({ type: 'cancel' }) }
+}
+
+/** Hands a finished export to the browser's normal download. */
+export function download(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  // The download keeps its own reference; give it time to start before revoking.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+export function exportName(sourceName: string, extension: string): string {
+  const base = sourceName.replace(/\.[^.]+$/, '') || 'video'
+  return `${base} (snipr)${extension.startsWith('.') ? extension : `.${extension}`}`
+}
