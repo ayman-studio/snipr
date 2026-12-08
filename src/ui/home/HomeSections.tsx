@@ -112,14 +112,18 @@ export default function HomeSections({ onPick }: Props) {
       autoRaf: true,
       prevent: (node) => node.closest('dialog') !== null,
     })
-    // In-page links (footer: how it works, pricing, faq) glide too. Lenis's own `anchors` option lets the
+    // In-page links (top bar and footer) glide too. Lenis's own `anchors` option lets the
     // browser jump at the same time, which sends the page to the wrong place.
     const onClick = (event: MouseEvent) => {
       const link = (event.target as Element | null)?.closest<HTMLAnchorElement>('a[href^="#"]')
       const target = link && document.getElementById(link.hash.slice(1))
       if (!target) return
       event.preventDefault()
-      lenis.scrollTo(target)
+      // Where the section sits in the page, read from the layout: its box on screen is still shifted by
+      // the parallax (styles.css, home-under) until the hero is gone.
+      let top = 0
+      for (let el: HTMLElement | null = target; el && el !== home; el = el.offsetParent as HTMLElement | null) top += el.offsetTop
+      lenis.scrollTo(top - (Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0))
     }
     home.addEventListener('click', onClick)
     return () => {
@@ -361,11 +365,15 @@ export default function HomeSections({ onPick }: Props) {
           </p>
         </section>
 
-        <div className="hs-ruler" aria-hidden="true">
-          <b>end</b>
-          <i>00:00:10</i>
-        </div>
+      </div>
 
+      {/* Full width, from one edge of the window to the other. */}
+      <div className="hs-ruler" aria-hidden="true">
+        <b>end</b>
+        <i>00:00:10</i>
+      </div>
+
+      <div className="hs">
         <section className="hs-section hs-cta">
           <h2 className="hs-title">
             go on. <em>cut something.</em>

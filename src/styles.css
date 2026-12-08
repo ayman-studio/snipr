@@ -207,10 +207,35 @@ button {
   grid-column: 2;
 }
 
-.home > .bar .bar-actions {
-  grid-column: 3;
+/* The section links, on both sides of the logo, close to it. */
+.bar-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bar-nav.is-left {
+  grid-column: 1;
   justify-self: end;
-  margin-left: 0;
+  margin-right: 20px;
+}
+
+.bar-nav.is-right {
+  grid-column: 3;
+  justify-self: start;
+  margin-left: 20px;
+}
+
+.bar-nav .link {
+  font: 500 13px var(--mono);
+  text-transform: lowercase;
+}
+
+/* No room for them on small screens: the logo stays alone. */
+@media (max-width: 760px) {
+  .bar-nav {
+    display: none;
+  }
 }
 
 /* Over the bright waves, grey text gets lost: the link goes white, with a soft shadow under the bar's
@@ -329,6 +354,7 @@ button {
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
     .home > .hs,
+    .home > .hs-ruler,
     .home > .hs-footer {
       animation: home-under linear both;
       animation-timeline: scroll(nearest block);

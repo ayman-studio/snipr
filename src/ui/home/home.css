@@ -755,7 +755,8 @@
   align-items: center;
   gap: 12px;
   height: 34px;
-  padding: 0 12px;
+  /* It runs edge to edge; its labels stay lined up with the text of the sections. */
+  padding: 0 calc(max(0px, (100% - 1120px) / 2) + clamp(16px, 4vw, 48px));
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   background:
