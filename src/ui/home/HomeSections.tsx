@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { readTotals, statsEnabled } from '../../core/stats'
 import { WHATS_NEW_EVENT } from '../events'
 import { FilmMark } from '../FilmMark'
+import ShapeGrid from '../shapegrid/ShapeGrid'
 import { CapCutLogo, ClipchampLogo, KapwingLogo } from './logos'
 import './home.css'
 
@@ -132,8 +133,44 @@ export default function HomeSections({ onPick }: Props) {
     }
   }, [])
 
+  // The moving grid behind the sections only runs once the hero has started to leave: while the hero
+  // covers the window it would be drawing for nobody.
+  const [gridOn, setGridOn] = useState(false)
+  useEffect(() => {
+    const home = sections.current?.closest<HTMLElement>('.home')
+    if (!home) return
+    const check = () => setGridOn(home.scrollTop > home.clientHeight * 0.2)
+    check()
+    home.addEventListener('scroll', check, { passive: true })
+    return () => home.removeEventListener('scroll', check)
+  }, [])
+
   return (
     <>
+      {/* React Bits ShapeGrid: a tilted grid of squares drifting upwards, a
+          fixed layer behind every section. It reads the pointer through window events, so it takes no
+          click. */}
+      <div className="hs-grid-bg" aria-hidden="true">
+        <ShapeGrid
+          shape="square"
+          direction="up"
+          lineColor="#262626"
+          hoverColor="#ffffff"
+          hoverFillColor="#262626"
+          fillOpacity={0}
+          cellSize={80}
+          speed={0.5}
+          tiltX={40}
+          tiltY={0}
+          rainbow={false}
+          lineWidth={0.5}
+          radius={2}
+          trail={0.5}
+          glow={0.45}
+          fade={0}
+          paused={!gridOn}
+        />
+      </div>
       <div className="hs" ref={sections}>
         <section id="how" className="hs-section">
           <p className="hs-eyebrow">how it works</p>

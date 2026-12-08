@@ -4,6 +4,21 @@
   stop for people who asked their system for less motion.
 */
 
+/* The moving grid behind the sections (ShapeGrid): fixed to the window, under the hero (which is opaque
+   and above it) and under every section. */
+.hs-grid-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Positioned, so they paint above the grid even where the parallax (which also lifts them) is off. */
+.hs,
+.hs-footer {
+  position: relative;
+}
+
 .hs {
   width: 100%;
   max-width: 1120px;
