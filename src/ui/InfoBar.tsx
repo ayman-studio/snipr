@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CHANGELOG } from '../changelog'
 import { readTotals, statsEnabled, type Totals } from '../core/stats'
+import { WHATS_NEW_EVENT } from './events'
 
 const DATE: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }
 const number = new Intl.NumberFormat('en')
@@ -12,6 +13,13 @@ const number = new Intl.NumberFormat('en')
 export function InfoBar() {
   const [totals, setTotals] = useState<Totals | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
+
+  // The footer's "what's new" link opens the same window.
+  useEffect(() => {
+    const open = () => dialog.current?.showModal()
+    window.addEventListener(WHATS_NEW_EVENT, open)
+    return () => window.removeEventListener(WHATS_NEW_EVENT, open)
+  }, [])
 
   useEffect(() => {
     if (!statsEnabled) return

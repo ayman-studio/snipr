@@ -9,6 +9,8 @@ const Film3D = lazy(() => import('./film3d/Film3D'))
 // And for the light that trails behind the cursor. It is for real cursors only (no touch screens),
 // and not for people who asked their system for less motion.
 const GlowCursor = lazy(() => import('./glowcursor/GlowCursor'))
+// The sections under the hero (how it works, pricing, FAQ...) come in their own chunk too.
+const HomeSections = lazy(() => import('./home/HomeSections'))
 const wantsGlow = window.matchMedia?.('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches ?? false
 
 /** The promises under the headline. Each icon is one small stroked path on a 16px grid, drawn for Snipr. */
@@ -147,6 +149,10 @@ export function DropScreen({ loading, error, onOpen }: Props) {
           </Suspense>
         )}
       </main>
+
+      <Suspense fallback={null}>
+        <HomeSections onPick={() => input.current?.click()} />
+      </Suspense>
 
       <input
         ref={input}
