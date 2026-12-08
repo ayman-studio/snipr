@@ -129,26 +129,27 @@ export function DropScreen({ loading, error, onOpen }: Props) {
 
         <InfoBar />
 
-        {wantsGlow && (
-          <Suspense fallback={null}>
-            {/* One pixel per CSS pixel is enough for a soft light, and normal blending looks the same as
-                screen for a white light: both keep this third full-window canvas cheap. */}
-            <GlowCursor
-              className="hero-glow"
-              color="#ffffff"
-              intensity={0.3}
-              trailWidth={1}
-              linger={1.4}
-              glow={1}
-              clickBurst
-              theme="dark"
-              blendMode="normal"
-              maxDevicePixelRatio={1}
-              aria-hidden="true"
-            />
-          </Suspense>
-        )}
       </main>
+
+      {wantsGlow && (
+        <Suspense fallback={null}>
+          {/* One pixel per CSS pixel is enough for a soft light, and normal blending looks the same as
+              screen for a white light: both keep this third full-window canvas cheap. */}
+          <GlowCursor
+            className="home-glow"
+            color="#ffffff"
+            intensity={0.3}
+            trailWidth={1}
+            linger={1.4}
+            glow={1}
+            clickBurst
+            theme="dark"
+            blendMode="normal"
+            maxDevicePixelRatio={1}
+            aria-hidden="true"
+          />
+        </Suspense>
+      )}
 
       <Suspense fallback={null}>
         <HomeSections onPick={() => input.current?.click()} />
