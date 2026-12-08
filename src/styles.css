@@ -334,6 +334,28 @@ button {
       animation-timeline: scroll(nearest block);
       animation-range: 0 100vh;
     }
+
+    /* The top of "how it works" stays under the hero longest: more room above its title, so the title
+       shows while the hero is still on its way out. */
+    .home > .hs > #how {
+      padding-top: max(25vh, 120px);
+    }
+  }
+
+  /* The white line along the hero's edge only shows once you start to scroll. */
+  .hero-edge {
+    animation: hero-edge-in linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 120px;
+  }
+}
+
+@keyframes hero-edge-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
