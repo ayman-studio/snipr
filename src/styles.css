@@ -196,7 +196,7 @@ button {
 .home > .bar {
   position: absolute;
   inset: 0 0 auto;
-  z-index: 1;
+  z-index: 3;
   /* Three columns: the logo sits in the middle of the window, the link stays on the right. */
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -231,7 +231,15 @@ button {
 /* The hero fills the first screen; the sections under it (ui/home/) come when you scroll. */
 .hero {
   position: relative;
+  /* The hero is a layer above the sections: they wait under it and show as it scrolls away. */
+  z-index: 2;
   isolation: isolate;
+  background: var(--bg);
+  /* Its bottom edge shows it is a layer: a hairline, rounded corners and a shadow over the sections. */
+  border-bottom: 1px solid var(--line);
+  border-radius: 0 0 28px 28px;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.9);
+  overflow: clip;
   flex: none;
   min-height: 100%;
   display: flex;
@@ -291,6 +299,30 @@ button {
   inset: 0;
   z-index: 3;
   pointer-events: none;
+}
+
+/* Simple parallax between the hero and the sections: the sections start half a screen
+   higher, hidden under the hero, and catch up while the hero scrolls away, so they come up at half its
+   speed. Pure CSS, driven by the scroll position of `.home` on the compositor: no script, no repaint.
+   Browsers without scroll-driven animations, and people who asked for less motion, get a plain scroll. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .home > .hs,
+    .home > .hs-footer {
+      animation: home-under linear both;
+      animation-timeline: scroll(nearest block);
+      animation-range: 0 100vh;
+    }
+  }
+}
+
+@keyframes home-under {
+  from {
+    transform: translateY(-50vh);
+  }
+  to {
+    transform: none;
+  }
 }
 
 /* The 3D film strip above the headline. Its box is reserved up front so nothing moves when it loads.
