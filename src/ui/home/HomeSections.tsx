@@ -393,84 +393,128 @@ export default function HomeSections({ onPick }: Props) {
           <h2 className="hs-title">
             free. <em>for real.</em>
           </h2>
-          <div className="hs-billing" role="group" aria-label="Billing">
-            <button type="button" aria-pressed={!yearly} onClick={() => setYearly(false)}>
-              monthly
-            </button>
-            <button type="button" aria-pressed={yearly} onClick={() => setYearly(true)}>
-              yearly <span>-33%</span>
-            </button>
-          </div>
-          <div className="hs-grid3 hs-plans">
-            <div className="hs-card hs-plan is-free">
-              <span className="hs-pill hs-soon">forever</span>
-              <h3>free</h3>
-              <div className="hs-price">
-                <b>€0</b>
-                <small>no card, no limit</small>
-              </div>
-              <ul>
-                <PlanItem icon="scissors">cut, delete, reorder</PlanItem>
-                <PlanItem icon="bolt">lossless export</PlanItem>
-                <PlanItem icon="film">4K, any fps, HEVC, iPhone</PlanItem>
-                <PlanItem icon="noWatermark">no watermark</PlanItem>
-                <PlanItem icon="noAccount">no account</PlanItem>
-              </ul>
-              <button type="button" className="btn btn-primary" onClick={onPick}>
-                drop a video
-              </button>
-            </div>
-            <div className="hs-card hs-plan is-pro">
-              <span className="hs-pill hs-soon">7-day trial</span>
-              <h3>pro</h3>
-              <div className="hs-price">
-                {yearly && <s>€12</s>}
-                <b key={yearly ? 'y' : 'm'}>{yearly ? '€8' : '€12'}</b>
-                <span>/ month</span>
-                <small>{yearly ? '€96 billed yearly' : 'billed monthly'}</small>
-              </div>
-              <ul>
-                <PlanItem icon="check">everything in free</PlanItem>
-                <PlanItem icon="layers">advanced editor, tracks</PlanItem>
-                <PlanItem icon="silence">silences gone, 1 click</PlanItem>
-                <PlanItem icon="subtitles">auto subtitles, on device</PlanItem>
-                <PlanItem icon="spark">ai cut: ums, retakes</PlanItem>
-                <PlanItem icon="coin">300 ai minutes / month</PlanItem>
-              </ul>
-              {accountEnabled ? (
-                <button type="button" className="btn btn-accent" onClick={() => openAccount(me?.pro ? { kind: 'account' } : { kind: 'pro', yearly })}>
-                  {me?.pro ? 'my account' : me?.trialUsed ? 'go pro' : 'start free trial'}
+          {accountEnabled ? (
+            <>
+              <div className="hs-billing" role="group" aria-label="Billing">
+                <button type="button" aria-pressed={!yearly} onClick={() => setYearly(false)}>
+                  monthly
                 </button>
-              ) : (
-                <button type="button" className="btn btn-accent" disabled>
-                  trial opens soon
+                <button type="button" aria-pressed={yearly} onClick={() => setYearly(true)}>
+                  yearly <span>-33%</span>
+                </button>
+              </div>
+              <div className="hs-grid3 hs-plans">
+                <div className="hs-card hs-plan is-free">
+                  <span className="hs-pill hs-soon">forever</span>
+                  <h3>free</h3>
+                  <div className="hs-price">
+                    <b>€0</b>
+                    <small>no card, no limit</small>
+                  </div>
+                  <ul>
+                    <PlanItem icon="scissors">cut, delete, reorder</PlanItem>
+                    <PlanItem icon="bolt">lossless export</PlanItem>
+                    <PlanItem icon="film">4K, any fps, HEVC, iPhone</PlanItem>
+                    <PlanItem icon="noWatermark">no watermark</PlanItem>
+                    <PlanItem icon="noAccount">no account</PlanItem>
+                  </ul>
+                  <button type="button" className="btn btn-primary" onClick={onPick}>
+                    drop a video
+                  </button>
+                </div>
+                <div className="hs-card hs-plan is-pro">
+                  <span className="hs-pill hs-soon">7-day trial</span>
+                  <h3>pro</h3>
+                  <div className="hs-price">
+                    {yearly && <s>€12</s>}
+                    <b key={yearly ? 'y' : 'm'}>{yearly ? '€8' : '€12'}</b>
+                    <span>/ month</span>
+                    <small>{yearly ? '€96 billed yearly' : 'billed monthly'}</small>
+                  </div>
+                  <ul>
+                    <PlanItem icon="check">everything in free</PlanItem>
+                    <PlanItem icon="layers">advanced editor, tracks</PlanItem>
+                    <PlanItem icon="silence">silences gone, 1 click</PlanItem>
+                    <PlanItem icon="subtitles">auto subtitles, on device</PlanItem>
+                    <PlanItem icon="spark">ai cut: ums, retakes</PlanItem>
+                    <PlanItem icon="coin">300 ai minutes / month</PlanItem>
+                  </ul>
+                  {accountEnabled ? (
+                    <button type="button" className="btn btn-accent" onClick={() => openAccount(me?.pro ? { kind: 'account' } : { kind: 'pro', yearly })}>
+                      {me?.pro ? 'my account' : me?.trialUsed ? 'go pro' : 'start free trial'}
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-accent" disabled>
+                      trial opens soon
+                    </button>
+                  )}
+                </div>
+                <div className="hs-card hs-plan is-credits">
+                  <span className="hs-pill hs-soon">no subscription</span>
+                  <h3>credits</h3>
+                  <div className="hs-price">
+                    <b>€5</b>
+                    <span>/ 120 ai minutes</span>
+                    <small>or €15 for 500</small>
+                  </div>
+                  <ul>
+                    <PlanItem icon="subtitles">ai subtitles</PlanItem>
+                    <PlanItem icon="spark">ai cut</PlanItem>
+                    <PlanItem icon="coin">1 credit = 1 minute</PlanItem>
+                    <PlanItem icon="clock">valid 12 months</PlanItem>
+                  </ul>
+                  <button type="button" className="btn" disabled={!accountEnabled} onClick={() => openAccount({ kind: 'credits' })}>
+                    {accountEnabled ? 'buy minutes' : 'opens soon'}
+                  </button>
+                </div>
+              </div>
+              <p className="hs-tiny hs-founder">founder price: €69 / year for life, first 500 pro.</p>
+              {accountEnabled && (
+                <button type="button" className="hs-tiny hs-signin" onClick={() => openAccount(me ? { kind: 'account' } : { kind: 'sign-in' })}>
+                  {me ? `signed in as ${me.email}` : 'already pro? sign in'}
                 </button>
               )}
-            </div>
-            <div className="hs-card hs-plan is-credits">
-              <span className="hs-pill hs-soon">no subscription</span>
-              <h3>credits</h3>
-              <div className="hs-price">
-                <b>€5</b>
-                <span>/ 120 ai minutes</span>
-                <small>or €15 for 500</small>
+            </>
+          ) : (
+            // Payment isn't open yet (pro is built in public): no price on the page until it is.
+            <div className="hs-grid2 hs-plans is-soon">
+              <div className="hs-card hs-plan is-free">
+                <span className="hs-pill hs-soon">forever</span>
+                <h3>free</h3>
+                <div className="hs-price">
+                  <b>€0</b>
+                  <small>no card, no limit</small>
+                </div>
+                <ul>
+                  <PlanItem icon="scissors">cut, delete, reorder</PlanItem>
+                  <PlanItem icon="bolt">lossless export</PlanItem>
+                  <PlanItem icon="film">4K, any fps, HEVC, iPhone</PlanItem>
+                  <PlanItem icon="noWatermark">no watermark</PlanItem>
+                  <PlanItem icon="noAccount">no account</PlanItem>
+                </ul>
+                <button type="button" className="btn btn-primary" onClick={onPick}>
+                  drop a video
+                </button>
               </div>
-              <ul>
-                <PlanItem icon="subtitles">ai subtitles</PlanItem>
-                <PlanItem icon="spark">ai cut</PlanItem>
-                <PlanItem icon="coin">1 credit = 1 minute</PlanItem>
-                <PlanItem icon="clock">valid 12 months</PlanItem>
-              </ul>
-              <button type="button" className="btn" disabled={!accountEnabled} onClick={() => openAccount({ kind: 'credits' })}>
-                {accountEnabled ? 'buy minutes' : 'opens soon'}
-              </button>
+              <div className="hs-card hs-plan is-pro">
+                <span className="hs-pill hs-soon">coming soon</span>
+                <h3>pro</h3>
+                <div className="hs-price">
+                  <b>soon</b>
+                  <small>built in public</small>
+                </div>
+                <ul>
+                  <PlanItem icon="check">everything in free</PlanItem>
+                  <PlanItem icon="layers">advanced editor, tracks</PlanItem>
+                  <PlanItem icon="silence">silences gone, 1 click</PlanItem>
+                  <PlanItem icon="subtitles">auto subtitles, on device</PlanItem>
+                  <PlanItem icon="spark">ai cut: ums, retakes</PlanItem>
+                </ul>
+                <button type="button" className="btn btn-accent" disabled>
+                  coming soon
+                </button>
+              </div>
             </div>
-          </div>
-          <p className="hs-tiny hs-founder">founder price: €69 / year for life, first 500 pro.</p>
-          {accountEnabled && (
-            <button type="button" className="hs-tiny hs-signin" onClick={() => openAccount(me ? { kind: 'account' } : { kind: 'sign-in' })}>
-              {me ? `signed in as ${me.email}` : 'already pro? sign in'}
-            </button>
           )}
         </section>
 

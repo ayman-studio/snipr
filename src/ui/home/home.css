@@ -775,6 +775,12 @@
   right: 22px;
 }
 
+/* Before payment opens: free and pro only, side by side, not stretched over the whole width. */
+.hs-plans.is-soon {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
 /* Three plans, three looks: free in white (the promise), pro in the site's blue and a little taller
    (the one to notice), credits as a dashed ticket (pay once, no subscription). */
 .hs-plans {
