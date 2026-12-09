@@ -184,7 +184,7 @@ export default function HomeSections({ onPick }: Props) {
                 <div className="demo-file">
                   <Icon name="film" size={18} />
                   <span>
-                    IMG_4821.MOV<small>4K · HEVC · 1.2 GB</small>
+                    RUSH_4821.MOV<small>4K · HEVC · 1.2 GB</small>
                   </span>
                 </div>
               </div>
@@ -232,7 +232,7 @@ export default function HomeSections({ onPick }: Props) {
                     <Icon name="download" size={30} className="demo-ring-arrow" />
                     <Icon name="check" size={30} className="demo-ring-check" />
                   </div>
-                  <span className="demo-export-file">IMG_4821-snipr.mov · lossless</span>
+                  <span className="demo-export-file">RUSH_4821-snipr.mov · lossless</span>
                 </div>
               </div>
               <div className="hs-cap">
