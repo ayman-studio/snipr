@@ -679,6 +679,59 @@ button {
   align-self: flex-end;
 }
 
+/* The logo of the editors: back to the home page. */
+.home-link {
+  display: inline-flex;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.home-link:hover:not(:disabled) {
+  background: var(--panel-hover);
+}
+
+.home-link:disabled {
+  cursor: default;
+}
+
+.leave-dialog {
+  width: min(400px, calc(100vw - 32px));
+}
+
+.leave-dialog p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.leave-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.leave-dialog .leave-actions .btn {
+  align-self: auto;
+}
+
+.btn-danger-solid {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #000;
+}
+
+.btn-danger-solid:hover:not(:disabled) {
+  background: #ff7a7e;
+  border-color: #ff7a7e;
+}
+
 /* ---- Editor ------------------------------------------------------------------------------------- */
 
 .editor {

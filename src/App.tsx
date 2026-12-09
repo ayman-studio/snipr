@@ -151,6 +151,16 @@ function Screens() {
   }, [open])
 
   if (phase.kind === 'editing') {
+    const home = () => {
+      stopAnalysis.current?.()
+      stopAnalysis.current = null
+      // Released once the editor has unmounted.
+      setTimeout(() => {
+        URL.revokeObjectURL(phase.url)
+        phase.media.dispose()
+      }, 1000)
+      setPhase({ kind: 'empty' })
+    }
     if (advanced) {
       const back = (h: SimpleHandoff) => {
         if (h.url !== phase.url) {
@@ -169,6 +179,7 @@ function Screens() {
           initial={{ file: phase.file, url: phase.url, media: phase.media, clips: phase.clips ?? [makeClip(0, phase.media.info.duration)] }}
           extra={phase.extra}
           onSimple={back}
+          onHome={home}
         />
       )
     }
@@ -179,6 +190,7 @@ function Screens() {
         url={phase.url}
         media={phase.media}
         onOpen={open}
+        onHome={home}
         initialClips={phase.clips}
         onAdvanced={(clips) => {
           setPhase({ ...phase, clips, extra: undefined })

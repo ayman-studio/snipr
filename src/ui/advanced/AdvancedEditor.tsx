@@ -58,7 +58,7 @@ import {
 } from '../icons'
 import { ModeSwitch } from '../ModeSwitch'
 import { THUMB_HEIGHT_PX } from '../Timeline'
-import { Wordmark } from '../Wordmark'
+import { HomeLink } from '../HomeLink'
 import { AssetsPanel } from './AssetsPanel'
 import './advanced.css'
 import { ProjectTimeline, type ProjectTimelineHandle } from './ProjectTimeline'
@@ -85,6 +85,8 @@ interface Props {
   extra?: File[]
   /** Back to the simple editor, with one video and its cuts. */
   onSimple: (handoff: SimpleHandoff) => void
+  /** Back to the home page. */
+  onHome: () => void
 }
 
 interface Toast {
@@ -113,7 +115,7 @@ function sequenceOf(sources: readonly Source[]): { width: number; height: number
   return { width: v.width, height: v.height, fps: first ? Math.min(240, Math.max(1, Math.round(v.frameRate || 30))) : 30 }
 }
 
-export function AdvancedEditor({ initial, extra, onSimple }: Props) {
+export function AdvancedEditor({ initial, extra, onSimple, onHome }: Props) {
   const [store] = useState(() => createStore(initial))
   const [player] = useState(() => new ProjectPlayer(store.project, store.getState().sources))
   const state = useSyncExternalStore(store.subscribe, store.getState)
@@ -557,7 +559,7 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
   return (
     <div className="adv" style={{ '--adv-tl': `${timelineH}px` } as React.CSSProperties}>
       <header className="adv-bar">
-        <Wordmark />
+        <HomeLink warning="This edit isn’t saved yet: its files and its timeline will be lost." onLeave={onHome} disabled={exporting} />
         <input className="adv-name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" spellCheck={false} />
         <ModeSwitch mode="advanced" onChange={toSimple} disabled={exporting} />
         <div className="bar-actions">

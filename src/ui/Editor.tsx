@@ -9,13 +9,15 @@ import { timecode } from './format'
 import { PauseIcon, PlayIcon, ScissorsIcon, TrashIcon, UndoIcon } from './icons'
 import { ModeSwitch } from './ModeSwitch'
 import { Timeline, type TimelineHandle } from './Timeline'
-import { Wordmark } from './Wordmark'
+import { HomeLink } from './HomeLink'
 
 interface Props {
   file: File
   url: string
   media: MediaData
   onOpen: (file: File) => void
+  /** Back to the home page. */
+  onHome: () => void
   /** Cuts coming back from the advanced editor. */
   initialClips?: readonly Clip[]
   /** Opens the advanced editor with the current cuts. */
@@ -30,7 +32,7 @@ interface Toast {
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const mod = isMac ? '⌘' : 'Ctrl+'
 
-export function Editor({ file, url, media, onOpen, initialClips, onAdvanced }: Props) {
+export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvanced }: Props) {
   const [store] = useState(() => new EditorStore(media.info.duration, fileKey(file)))
   const [player] = useState(() => new Player(url))
   const state = useSyncExternalStore(store.subscribe, store.getState)
@@ -207,7 +209,7 @@ export function Editor({ file, url, media, onOpen, initialClips, onAdvanced }: P
   return (
     <div className="editor">
       <header className="bar">
-        <Wordmark />
+        <HomeLink warning="Your cuts stay saved in this browser: drop the same video again to pick up where you left off." onLeave={onHome} disabled={exporting} />
         <button type="button" className="file-name" onClick={() => fileInput.current?.click()} data-tip="open another video" disabled={exporting}>
           {file.name}
         </button>
