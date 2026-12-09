@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { type Clip, makeClip } from './core/edit'
 import { MediaData } from './core/media'
 import { analyze } from './media/client'
+import { AdvancedEditor, type SimpleHandoff } from './ui/advanced/AdvancedEditor'
 import { DropScreen } from './ui/DropScreen'
 import { Editor } from './ui/Editor'
 import { THUMB_HEIGHT_PX } from './ui/Timeline'
@@ -8,17 +10,48 @@ import { THUMB_HEIGHT_PX } from './ui/Timeline'
 type Phase =
   | { kind: 'empty'; error?: string }
   | { kind: 'loading'; file: File }
-  | { kind: 'editing'; file: File; url: string; media: MediaData }
+  | {
+      kind: 'editing'
+      file: File
+      url: string
+      media: MediaData
+      /** Cuts handed over by the other editor. */
+      clips?: readonly Clip[]
+      /** Files dropped with the first one (advanced editor). */
+      extra?: File[]
+    }
+
+/** The advanced editor is a choice that sticks: whoever turned it on finds it again next time. */
+const ADVANCED_KEY = 'snipr:advanced'
+function readAdvanced(): boolean {
+  try {
+    return localStorage.getItem(ADVANCED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 export function App() {
   const [phase, setPhase] = useState<Phase>({ kind: 'empty' })
+  const [advanced, setAdvanced] = useState(readAdvanced)
   const stopAnalysis = useRef<(() => void) | null>(null)
   const current = useRef(phase)
+  const advancedOn = useRef(advanced)
   useEffect(() => {
     current.current = phase
-  }, [phase])
+    advancedOn.current = advanced
+  }, [phase, advanced])
 
-  const open = useCallback((file: File) => {
+  const switchMode = useCallback((on: boolean) => {
+    setAdvanced(on)
+    try {
+      localStorage.setItem(ADVANCED_KEY, on ? '1' : '0')
+    } catch {
+      // Best effort: without storage the choice just doesn't stick.
+    }
+  }, [])
+
+  const open = useCallback((file: File, extra?: File[]) => {
     stopAnalysis.current?.()
     const prev = current.current
     if (prev.kind === 'editing') {
@@ -34,7 +67,7 @@ export function App() {
       switch (e.type) {
         case 'info':
           media = new MediaData(e.info)
-          setPhase({ kind: 'editing', file, url: URL.createObjectURL(file), media })
+          setPhase({ kind: 'editing', file, url: URL.createObjectURL(file), media, extra })
           break
         case 'keyframes':
           if (media) {
@@ -76,10 +109,13 @@ export function App() {
       if (e.relatedTarget === null) document.body.classList.remove('is-dragging')
     }
     const drop = (e: DragEvent) => {
+      // The advanced editor takes the files itself, into its assets.
+      if (advancedOn.current && current.current.kind === 'editing') return
       e.preventDefault()
       document.body.classList.remove('is-dragging')
-      const file = [...(e.dataTransfer?.files ?? [])].find(isVideoFile)
-      if (file) open(file)
+      const files = [...(e.dataTransfer?.files ?? [])]
+      const file = files.find(isVideoFile)
+      if (file) open(file, advancedOn.current ? files.filter((f) => f !== file) : undefined)
       else if (e.dataTransfer?.files.length) setPhase({ kind: 'empty', error: 'That file is not a video. Drop an MP4, MOV or WebM file.' })
     }
     window.addEventListener('dragover', over)
@@ -93,7 +129,41 @@ export function App() {
   }, [open])
 
   if (phase.kind === 'editing') {
-    return <Editor key={phase.url} file={phase.file} url={phase.url} media={phase.media} onOpen={open} />
+    if (advanced) {
+      const back = (h: SimpleHandoff) => {
+        if (h.url !== phase.url) {
+          // The simple editor now works on another file of the project: the first one is let go.
+          setTimeout(() => {
+            URL.revokeObjectURL(phase.url)
+            phase.media.dispose()
+          }, 1000)
+        }
+        setPhase({ kind: 'editing', file: h.file, url: h.url, media: h.media, clips: h.clips })
+        switchMode(false)
+      }
+      return (
+        <AdvancedEditor
+          key={phase.url}
+          initial={{ file: phase.file, url: phase.url, media: phase.media, clips: phase.clips ?? [makeClip(0, phase.media.info.duration)] }}
+          extra={phase.extra}
+          onSimple={back}
+        />
+      )
+    }
+    return (
+      <Editor
+        key={phase.url}
+        file={phase.file}
+        url={phase.url}
+        media={phase.media}
+        onOpen={open}
+        initialClips={phase.clips}
+        onAdvanced={(clips) => {
+          setPhase({ ...phase, clips, extra: undefined })
+          switchMode(true)
+        }}
+      />
+    )
   }
   return <DropScreen loading={phase.kind === 'loading'} error={phase.kind === 'empty' ? phase.error : undefined} onOpen={open} />
 }

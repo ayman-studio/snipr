@@ -27,8 +27,11 @@ const GROUPS: { title: string; keys: [string[], string][] }[] = [
       [['I', 'O'], 'mark in / out'],
       [['Q'], 'trim the start of the clip to the playhead'],
       [['W'], 'trim the end of the clip to the playhead'],
-      [['Del'], 'delete the selection'],
-      [['Esc'], 'clear the selection'],
+      [['Del'], 'delete the selection, or between in and out'],
+      [['⇧', 'Del'], 'delete, the other way round for the gap'],
+      [[mod, 'D'], 'duplicate'],
+      [[mod, 'A'], 'select everything'],
+      [['Esc'], 'clear the selection, then the marks'],
       [[mod, 'Z'], 'undo'],
       [[mod, '⇧', 'Z'], 'redo'],
     ],
@@ -36,6 +39,7 @@ const GROUPS: { title: string; keys: [string[], string][] }[] = [
   {
     title: 'timeline',
     keys: [
+      [['M'], 'marker'],
       [['S'], 'snapping on / off'],
       [['+', '−'], 'zoom in / out'],
       [['\\'], 'show everything'],

@@ -1,0 +1,366 @@
+// Preview playback of a multi-track project.
+//
+// Same idea as the simple player: the browser's own <video> and <audio> elements decode in hardware and
+// stream from disk. Here there can be several files and several tracks, so each clip that must be seen
+// or heard right now gets its own element (a "voice"), driven by one master clock:
+//   - the picture is the topmost visible video clip under the playhead (gaps show black);
+//   - every audible audio clip under the playhead plays at the same time, at its own volume;
+//   - the clips that start in the next moment are loaded ahead, paused on their first frame, so a cut
+//     from one file to another doesn't stall.
+// Elements are kept in a small pool per file, so cutting back and forth doesn't open new decoders.
+// Compositing several pictures at once (picture in picture, transitions) will need a WebCodecs + WebGL
+// renderer; this class is where it will plug in.
+
+import { audioAt, type PClip, type Project, projectDuration, topVideoAt, trackOf } from './project'
+import type { Source } from './sources'
+
+type Role = 'v' | 'a' | 'i'
+
+interface Voice {
+  key: string
+  role: Role
+  sourceId: number
+  el: HTMLVideoElement | HTMLAudioElement | HTMLImageElement
+  pendingSeek: number | null
+}
+
+/** How far ahead the next clips are loaded, in seconds. */
+const LOOKAHEAD = 1.5
+/** A playing element further than this from where it should be is re-seeked. */
+const DRIFT = 0.2
+const POOL = 6
+
+export class ProjectPlayer {
+  readonly element: HTMLDivElement
+  private project: Project
+  private sources = new Map<number, Source>()
+  private _time = 0
+  private playing = false
+  private rate = 1
+  private reverse = 0
+  private raf = 0
+  private clockTime = 0
+  private clockNow = 0
+  private voices = new Map<string, Voice>()
+  private idle: Voice[] = []
+  private _muted = false
+  private listeners = new Set<() => void>()
+  onError: ((sourceName: string) => void) | null = null
+
+  constructor(project: Project, sources: readonly Source[]) {
+    this.element = document.createElement('div')
+    this.element.className = 'player'
+    this.project = project
+    this.setProject(project, sources)
+  }
+
+  get time(): number {
+    return this._time
+  }
+
+  get duration(): number {
+    return projectDuration(this.project)
+  }
+
+  get isPlaying(): boolean {
+    return this.playing || this.reverse > 0
+  }
+
+  get shuttleRate(): number {
+    if (this.reverse) return -this.reverse
+    return this.playing ? this.rate : 0
+  }
+
+  get muted(): boolean {
+    return this._muted
+  }
+
+  toggleMute(): void {
+    this._muted = !this._muted
+    this.update(this._time, this.playing)
+    this.emit()
+  }
+
+  subscribe(l: () => void): () => void {
+    this.listeners.add(l)
+    return () => this.listeners.delete(l)
+  }
+
+  setProject(project: Project, sources: readonly Source[]): void {
+    this.project = project
+    this.sources = new Map(sources.map((s) => [s.id, s]))
+    if (!this.playing) {
+      this._time = Math.min(this._time, Math.max(0, this.duration))
+      this.update(this._time, false)
+    }
+  }
+
+  play(): void {
+    if (this.duration <= 0) return
+    this.stopReverse()
+    if (this._time >= this.duration - 0.02) this._time = 0
+    this.playing = true
+    this.clockTime = this._time
+    this.clockNow = performance.now()
+    cancelAnimationFrame(this.raf)
+    this.raf = requestAnimationFrame(this.loop)
+    this.emit()
+  }
+
+  pause(): void {
+    this.playing = false
+    this.stopReverse()
+    cancelAnimationFrame(this.raf)
+    this.rate = 1
+    this.update(this._time, false)
+    this.emit()
+  }
+
+  toggle(): void {
+    if (this.isPlaying) this.pause()
+    else this.play()
+  }
+
+  seek(t: number): void {
+    this._time = Math.min(Math.max(0, t), Math.max(0, this.duration))
+    if (this.playing) {
+      this.clockTime = this._time
+      this.clockNow = performance.now()
+      // Playing elements must jump too.
+      this.update(this._time, true, true)
+    } else {
+      this.update(this._time, false)
+    }
+    this.emit()
+  }
+
+  step(delta: number): void {
+    if (this.isPlaying) this.pause()
+    this.seek(this._time + delta)
+  }
+
+  /** J and L: play backwards or forwards, faster on each call (up to 4x). Backwards is silent. */
+  shuttle(direction: 1 | -1): void {
+    if (this.duration <= 0) return
+    if (direction === 1) {
+      if (this.playing) {
+        this.clockTime = this._time
+        this.clockNow = performance.now()
+        this.rate = Math.min(4, this.rate * 2)
+        this.update(this._time, true)
+        this.emit()
+      } else {
+        this.rate = 1
+        this.play()
+      }
+      return
+    }
+    if (this.reverse) {
+      this.reverse = Math.min(4, this.reverse * 2)
+      this.emit()
+      return
+    }
+    if (this.playing) this.pause()
+    if (this._time <= 0) return
+    this.reverse = 1
+    this.clockNow = performance.now()
+    this.raf = requestAnimationFrame(this.reverseLoop)
+    this.emit()
+  }
+
+  destroy(): void {
+    cancelAnimationFrame(this.raf)
+    for (const v of [...this.voices.values(), ...this.idle]) this.kill(v)
+    this.voices.clear()
+    this.idle = []
+    this.listeners.clear()
+  }
+
+  // ---- clock --------------------------------------------------------------------------------------
+
+  private loop = (now: number) => {
+    if (!this.playing) return
+    // While the picture is still loading (a cut to another file, a slow disk), the clock waits for it.
+    const top = topVideoAt(this.project, this._time)
+    const topVoice = top && this.voices.get(`${roleFor(this.sources.get(top.source))}:${top.id}`)
+    const stalled = topVoice && topVoice.el instanceof HTMLMediaElement && (topVoice.el.readyState < 3 || topVoice.el.seeking)
+    if (stalled) {
+      this.clockTime = this._time
+      this.clockNow = now
+    }
+    const t = this.clockTime + ((now - this.clockNow) / 1000) * this.rate
+    if (t >= this.duration) {
+      this._time = this.duration
+      this.playing = false
+      this.rate = 1
+      this.update(this._time, false)
+      this.emit()
+      return
+    }
+    this._time = t
+    this.update(t, true)
+    this.raf = requestAnimationFrame(this.loop)
+  }
+
+  private reverseLoop = (now: number) => {
+    if (!this.reverse) return
+    const t = this._time - ((now - this.clockNow) / 1000) * this.reverse
+    this.clockNow = now
+    if (t <= 0) {
+      this.reverse = 0
+      this._time = 0
+      this.update(0, false)
+      this.emit()
+      return
+    }
+    this._time = t
+    this.update(t, false)
+    this.raf = requestAnimationFrame(this.reverseLoop)
+  }
+
+  private stopReverse(): void {
+    if (!this.reverse) return
+    this.reverse = 0
+    cancelAnimationFrame(this.raf)
+  }
+
+  // ---- voices -------------------------------------------------------------------------------------
+
+  /** Puts every element where it must be for time `t`. */
+  private update(t: number, playing: boolean, forceSeek = false): void {
+    const p = this.project
+    const top = topVideoAt(p, t)
+    const sounds = audioAt(p, t)
+    const wanted = new Map<string, { clip: PClip; role: Role; active: boolean }>()
+    const want = (clip: PClip, kind: 'video' | 'audio', active: boolean) => {
+      const src = this.sources.get(clip.source)
+      if (!src) return
+      const role: Role = kind === 'audio' ? 'a' : roleFor(src)
+      const key = `${role}:${clip.id}`
+      if (!wanted.has(key)) wanted.set(key, { clip, role, active })
+    }
+    if (top) want(top, 'video', true)
+    for (const c of sounds) want(c, 'audio', true)
+    if (playing) {
+      // Load ahead what comes next on the tracks that are seen or heard.
+      for (const c of p.clips) {
+        if (c.at <= t || c.at > t + LOOKAHEAD) continue
+        const tr = trackOf(p, c.track)
+        if (!tr || tr.off) continue
+        want(c, tr.kind, false)
+      }
+    }
+
+    for (const [key, v] of this.voices) {
+      if (!wanted.has(key)) {
+        this.voices.delete(key)
+        this.release(v)
+      }
+    }
+
+    for (const [key, w] of wanted) {
+      let v = this.voices.get(key)
+      if (!v) {
+        const got = this.obtain(key, w.role, w.clip.source)
+        if (!got) continue
+        v = got
+        this.voices.set(key, v)
+      }
+      const { el } = v
+      el.classList.toggle('is-active', w.active && w.role !== 'a')
+      if (!(el instanceof HTMLMediaElement)) continue
+      const desired = w.active ? w.clip.in + (t - w.clip.at) : w.clip.in
+      if (w.role === 'a') el.volume = this._muted ? 0 : Math.min(1, Math.max(0, w.clip.volume))
+      if (w.active && playing) {
+        el.playbackRate = this.rate
+        if (el.paused) {
+          if (Math.abs(el.currentTime - desired) > 0.04) el.currentTime = desired
+          el.play().catch(() => {})
+        } else if (!el.seeking && (forceSeek || Math.abs(el.currentTime - desired) > DRIFT * this.rate)) {
+          el.currentTime = desired
+        }
+      } else {
+        if (!el.paused) el.pause()
+        const fps = this.sources.get(w.clip.source)?.media.info.video?.frameRate || 30
+        if (Math.abs(el.currentTime - desired) > 0.5 / fps) {
+          if (el.seeking) v.pendingSeek = desired
+          else {
+            v.pendingSeek = null
+            el.currentTime = desired
+          }
+        }
+      }
+    }
+  }
+
+  /** An element for a clip of `sourceId`: one from the pool when there is one, warm and ready. */
+  private obtain(key: string, role: Role, sourceId: number): Voice | null {
+    const i = this.idle.findIndex((v) => v.role === role && v.sourceId === sourceId)
+    if (i >= 0) {
+      const [v] = this.idle.splice(i, 1)
+      v.key = key
+      return v
+    }
+    const src = this.sources.get(sourceId)
+    if (!src) return null
+    let el: Voice['el']
+    if (role === 'i') {
+      const img = document.createElement('img')
+      img.src = src.url
+      img.alt = ''
+      img.draggable = false
+      el = img
+      this.element.appendChild(img)
+    } else {
+      const m = role === 'v' ? document.createElement('video') : document.createElement('audio')
+      m.src = src.url
+      m.preload = 'auto'
+      if (m instanceof HTMLVideoElement) {
+        m.muted = true
+        m.playsInline = true
+        m.disablePictureInPicture = true
+        this.element.appendChild(m)
+        m.addEventListener('loadedmetadata', () => {
+          if (m.videoWidth === 0) this.onError?.(src.file.name)
+        })
+      }
+      m.addEventListener('error', () => this.onError?.(src.file.name))
+      el = m
+    }
+    const v: Voice = { key, role, sourceId, el, pendingSeek: null }
+    if (el instanceof HTMLMediaElement) {
+      el.addEventListener('seeked', () => {
+        if (v.pendingSeek === null) return
+        const s = v.pendingSeek
+        v.pendingSeek = null
+        ;(el as HTMLMediaElement).currentTime = s
+      })
+    }
+    return v
+  }
+
+  private release(v: Voice): void {
+    v.el.classList.remove('is-active')
+    if (v.el instanceof HTMLMediaElement) v.el.pause()
+    v.pendingSeek = null
+    this.idle.push(v)
+    while (this.idle.length > POOL) this.kill(this.idle.shift()!)
+  }
+
+  private kill(v: Voice): void {
+    if (v.el instanceof HTMLMediaElement) {
+      v.el.pause()
+      v.el.removeAttribute('src')
+      v.el.load()
+    }
+    v.el.remove()
+  }
+
+  private emit(): void {
+    for (const l of this.listeners) l()
+  }
+}
+
+function roleFor(src: Source | undefined): Role {
+  return src?.kind === 'image' ? 'i' : 'v'
+}

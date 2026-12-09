@@ -21,30 +21,32 @@ const WAVE_RATE = 100
 
 self.onmessage = async (ev: MessageEvent<AnalyzeRequest>) => {
   if (ev.data.type !== 'analyze') return
-  const { file, thumbHeight } = ev.data
+  const { file, thumbHeight, allowAudioOnly } = ev.data
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
   try {
     const format = await input.getFormat()
     const video = await input.getPrimaryVideoTrack()
     const audio = await input.getPrimaryAudioTrack()
-    if (!video) throw new Error('no-video')
-    const duration = await input.computeDuration([video, ...(audio ? [audio] : [])])
+    if (!video && !(allowAudioOnly && audio)) throw new Error('no-video')
+    const duration = await input.computeDuration([...(video ? [video] : []), ...(audio ? [audio] : [])])
 
-    const fr = await video.computeFrameRateMetrics().catch(() => null)
+    const fr = video ? await video.computeFrameRateMetrics().catch(() => null) : null
     const info: MediaInfo = {
       duration,
       mimeType: await input.getMimeType().catch(() => file.type || 'video/mp4'),
       container: format.name,
       extension: outputFormatFor(format).fileExtension,
-      video: {
-        codec: await video.getCodec(),
-        width: await video.getDisplayWidth(),
-        height: await video.getDisplayHeight(),
-        rotation: await video.getRotation(),
-        frameRate: fr?.bestGuessFrameRate || 30,
-        hdr: await video.hasHighDynamicRange().catch(() => false),
-        canDecode: await video.canDecode().catch(() => false),
-      },
+      video: video
+        ? {
+            codec: await video.getCodec(),
+            width: await video.getDisplayWidth(),
+            height: await video.getDisplayHeight(),
+            rotation: await video.getRotation(),
+            frameRate: fr?.bestGuessFrameRate || 30,
+            hdr: await video.hasHighDynamicRange().catch(() => false),
+            canDecode: await video.canDecode().catch(() => false),
+          }
+        : null,
       audio: audio
         ? {
             codec: await audio.getCodec(),
@@ -56,12 +58,12 @@ self.onmessage = async (ev: MessageEvent<AnalyzeRequest>) => {
     }
     post({ type: 'info', info })
 
-    const keyframes = await readKeyframes(video)
+    const keyframes = video ? await readKeyframes(video) : new Float64Array(0)
     post({ type: 'keyframes', times: keyframes }, [keyframes.buffer])
 
     await Promise.all([
       info.audio?.canDecode && audio ? readWaveform(audio, duration) : null,
-      info.video?.canDecode ? readThumbnails(video, duration, keyframes, thumbHeight) : null,
+      info.video?.canDecode && video ? readThumbnails(video, duration, keyframes, thumbHeight) : null,
     ])
   } catch (err) {
     post({ type: 'error', message: err instanceof Error ? err.message : String(err) })

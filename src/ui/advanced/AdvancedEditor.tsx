@@ -1,0 +1,683 @@
+// The advanced editor: several files, video and audio tracks, the tools and the keyboard of editing
+// software, laid out like CapCut or Premiere (assets on the left, the viewer in the middle, the
+// properties on the right, a large timeline below).
+// It has its own project model (core/project.ts) and its own player; the simple editor is untouched.
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type Clip, makeClip } from '../../core/edit'
+import type { MediaData } from '../../core/media'
+import {
+  addMarker,
+  asSimpleCuts,
+  audioTracks,
+  duplicateClips,
+  editPoints,
+  emptyProject,
+  extractRange,
+  placeSource,
+  projectDuration,
+  removeClips,
+  rippleRemove,
+  rippleTrimTo,
+  setVolume,
+  splitAt,
+  STILL_LEN,
+  unlink,
+  clipsOn,
+  clipAt,
+} from '../../core/project'
+import { ProjectPlayer } from '../../core/projectPlayer'
+import { ProjectStore } from '../../core/projectStore'
+import { adoptSource, disposeSource, kindOfFile, openSource, shapeOf, type Source } from '../../core/sources'
+import { ExportControl } from '../ExportControl'
+import { timecodeFrames } from '../format'
+import {
+  DuplicateIcon,
+  FitIcon,
+  FullscreenIcon,
+  KeyboardIcon,
+  MagnetIcon,
+  MarkerIcon,
+  MediaIcon,
+  MusicIcon,
+  PanelsIcon,
+  PauseIcon,
+  PlayIcon,
+  PointerIcon,
+  RazorIcon,
+  RippleIcon,
+  ScissorsIcon,
+  SparkIcon,
+  StepIcon,
+  TextIcon,
+  TransitionIcon,
+  TrashIcon,
+  TrimIcon,
+  UndoIcon,
+} from '../icons'
+import { THUMB_HEIGHT_PX } from '../Timeline'
+import { Wordmark } from '../Wordmark'
+import { AssetsPanel } from './AssetsPanel'
+import './advanced.css'
+import { ProjectTimeline, type ProjectTimelineHandle } from './ProjectTimeline'
+import { type DropTarget, landingRows, type PTool } from './projectTimelineView'
+import { PropertiesPanel } from './PropertiesPanel'
+import { RenderExport } from './RenderExport'
+import { Shortcuts } from './Shortcuts'
+import { layoutRows, type Row } from './trackLayout'
+
+export interface SimpleHandoff {
+  file: File
+  url: string
+  media: MediaData
+  clips: readonly Clip[]
+}
+
+interface Props {
+  /** The video that was open in the simple editor, with its cuts. */
+  initial: SimpleHandoff
+  /** More files dropped at the same time, to add to the project. */
+  extra?: File[]
+  /** Back to the simple editor, with one video and its cuts. */
+  onSimple: (handoff: SimpleHandoff) => void
+}
+
+interface Toast {
+  text: string
+}
+
+type Tab = 'media' | 'audio' | 'text' | 'effects' | 'transitions'
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+const mod = isMac ? '⌘' : 'Ctrl+'
+
+function createStore(initial: SimpleHandoff): ProjectStore {
+  const src = adoptSource(initial.file, initial.url, initial.media)
+  let p = emptyProject()
+  let at = 0
+  for (const c of initial.clips) {
+    p = placeSource(p, shapeOf(src), at, null, null, [c.start, c.end]).project
+    at += c.end - c.start
+  }
+  return new ProjectStore(p, [src])
+}
+
+/** Size and frame rate of the edit: those of its first video (like Premiere's "new sequence from clip"). */
+function sequenceOf(sources: readonly Source[]): { width: number; height: number; fps: number } {
+  const first = sources.find((s) => !s.loading && !s.error && s.kind === 'video' && s.media.info.video)
+  const v = first?.media.info.video ?? sources.find((s) => s.kind === 'image' && s.media.info.video)?.media.info.video
+  if (!v) return { width: 1920, height: 1080, fps: 30 }
+  return { width: v.width, height: v.height, fps: first ? Math.min(60, Math.max(1, Math.round(v.frameRate || 30))) : 30 }
+}
+
+export function AdvancedEditor({ initial, extra, onSimple }: Props) {
+  const [store] = useState(() => createStore(initial))
+  const [player] = useState(() => new ProjectPlayer(store.project, store.getState().sources))
+  const state = useSyncExternalStore(store.subscribe, store.getState)
+  const playing = useSyncExternalStore(
+    (l) => player.subscribe(l),
+    () => player.isPlaying,
+  )
+  const shuttle = useSyncExternalStore(
+    (l) => player.subscribe(l),
+    () => player.shuttleRate,
+  )
+  const [tool, setTool] = useState<PTool>('select')
+  const [snapping, setSnapping] = useState(true)
+  const [ripple, setRipple] = useState(true)
+  const [tab, setTab] = useState<Tab>('media')
+  const [zoom, setZoom] = useState(0.5)
+  const [showKeys, setShowKeys] = useState(false)
+  const [toast, setToast] = useState<Toast | null>(null)
+  const [exporting, setExporting] = useState(false)
+  const [name, setName] = useState(() => initial.file.name.replace(/\.[^.]+$/, '') || 'untitled')
+  const [timelineH, setTimelineH] = useState(() => Math.round(Math.max(260, Math.min(420, window.innerHeight * 0.4))))
+  const previewHost = useRef<HTMLDivElement>(null)
+  const screen = useRef<HTMLDivElement>(null)
+  const timeEl = useRef<HTMLSpanElement>(null)
+  const timeline = useRef<ProjectTimelineHandle>(null)
+  const stops = useRef(new Map<number, () => void>())
+  const queue = useRef<Source[]>([])
+  const handedBack = useRef<number | null>(null)
+  const volumeBefore = useRef<ReturnType<ProjectStore['beginGesture']> | null>(null)
+
+  const seq = sequenceOf(state.sources)
+  const { fps } = seq
+  const frame = 1 / fps
+
+  const say = useCallback((text: string) => setToast({ text }), [])
+
+  // ---- files --------------------------------------------------------------------------------------
+
+  /** Places the files dropped on an empty timeline one after the other, in the order they came. */
+  const flushQueue = useCallback(() => {
+    while (queue.current.length && !queue.current[0].loading) {
+      const s = queue.current.shift()!
+      if (s.error) continue
+      const p = store.project
+      const r = placeSource(p, shapeOf(s), projectDuration(p), null, firstFreeAudio(p, projectDuration(p), s))
+      store.commit(r.project)
+    }
+  }, [store])
+
+  const importFiles = useCallback(
+    (files: File[]) => {
+      const ok = files.filter((f) => kindOfFile(f))
+      const refused = files.length - ok.length
+      if (refused) say(refused === 1 ? `Snipr can’t open “${files.find((f) => !kindOfFile(f))!.name}”.` : `${refused} files were skipped: not a video, a sound or an image.`)
+      const place = store.project.clips.length === 0
+      for (const f of ok) {
+        const { source, stop } = openSource(f, THUMB_HEIGHT_PX, () => {
+          store.touchSources()
+          flushQueue()
+        })
+        stops.current.set(source.id, stop)
+        store.addSource(source)
+        if (place) queue.current.push(source)
+      }
+    },
+    [store, flushQueue, say],
+  )
+
+  const placeAt = useCallback(
+    (s: Source, at: number, row: Row | null) => {
+      const shape = shapeOf(s)
+      const p = store.project
+      const len = shape.still ? STILL_LEN : shape.duration
+      const landing = landingRows(p, layoutRows(p), shape.hasVideo, shape.hasAudio, row, at, len)
+      const r = placeSource(p, shape, at, shape.hasVideo ? landing[0] : null, shape.hasAudio ? landing[shape.hasVideo ? 1 : 0] : null)
+      store.commit(r.project, new Set(r.added))
+    },
+    [store],
+  )
+
+  const onDrop = useCallback(
+    (t: DropTarget) => {
+      const s = store.source(t.source)
+      if (s) placeAt(s, t.at, t.row)
+    },
+    [store, placeAt],
+  )
+
+  const removeSource = useCallback(
+    (s: Source) => {
+      stops.current.get(s.id)?.()
+      stops.current.delete(s.id)
+      store.removeSource(s.id)
+      if (s.url !== initial.url) setTimeout(() => disposeSource(s), 1000)
+    },
+    [store, initial.url],
+  )
+
+  // ---- player -------------------------------------------------------------------------------------
+
+  useEffect(() => {
+    previewHost.current!.appendChild(player.element)
+    player.onError = (file) => say(`This browser can’t play “${file}”, so it stays black in the preview. It can still be exported.`)
+    let last = store.getState()
+    player.setProject(last.project, last.sources)
+    const unsub = store.subscribe(() => {
+      const s = store.getState()
+      if (s.project !== last.project || s.sources !== last.sources) player.setProject(s.project, s.sources)
+      last = s
+    })
+    const blur = () => {
+      const el = document.activeElement
+      if (el instanceof HTMLButtonElement) el.blur()
+    }
+    window.addEventListener('pointerup', blur)
+    return () => {
+      unsub()
+      window.removeEventListener('pointerup', blur)
+      player.destroy()
+    }
+  }, [store, player, say])
+
+  // Files dropped together with the first one; and cleanup of the files this editor opened.
+  useEffect(() => {
+    if (extra?.length) importFiles(extra)
+    const opened = stops.current
+    return () => {
+      for (const stop of opened.values()) stop()
+      for (const s of store.getState().sources) {
+        if (s.url !== initial.url && s.id !== handedBack.current) disposeSource(s)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount.
+  }, [])
+
+  // Time display, straight to the DOM every frame.
+  useEffect(() => {
+    let raf = 0
+    let last = ''
+    const tick = () => {
+      const text = `${timecodeFrames(player.time, fps)}|${timecodeFrames(store.duration, fps)}`
+      if (text !== last && timeEl.current) {
+        last = text
+        const [a, b] = text.split('|')
+        timeEl.current.innerHTML = `<b>${a}</b> / ${b}`
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(raf)
+  }, [player, store, fps])
+
+  // Files can be dropped anywhere on the window: they join the assets.
+  useEffect(() => {
+    const over = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) {
+        e.preventDefault()
+        document.body.classList.add('is-dragging')
+      }
+    }
+    const leave = (e: DragEvent) => {
+      if (e.relatedTarget === null) document.body.classList.remove('is-dragging')
+    }
+    const drop = (e: DragEvent) => {
+      e.preventDefault()
+      document.body.classList.remove('is-dragging')
+      const files = [...(e.dataTransfer?.files ?? [])]
+      if (files.length) importFiles(files)
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('dragleave', leave)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('dragleave', leave)
+      window.removeEventListener('drop', drop)
+    }
+  }, [importFiles])
+
+  useEffect(() => {
+    if (!toast) return
+    const id = setTimeout(() => setToast(null), 5000)
+    return () => clearTimeout(id)
+  }, [toast])
+
+  // ---- edits --------------------------------------------------------------------------------------
+
+  /** Cuts the selected clips under the playhead, or every clip under it when none is selected there. */
+  const split = useCallback(() => {
+    const { project, selection } = store.getState()
+    const t = player.time
+    const selectedHere = [...selection].some((id) => {
+      const c = project.clips.find((x) => x.id === id)
+      return c && clipAt(project, c.track, t)?.id === id
+    })
+    store.commit(splitAt(project, t, selectedHere ? selection : new Set()))
+  }, [store, player])
+
+  const remove = useCallback(
+    (invert = false) => {
+      const { project, selection, marks } = store.getState()
+      const closeGap = ripple !== invert
+      if (selection.size) {
+        store.commit(closeGap ? rippleRemove(project, selection) : removeClips(project, selection), new Set())
+        return
+      }
+      if (marks.in !== null || marks.out !== null) {
+        const a = marks.in ?? 0
+        const b = marks.out ?? projectDuration(project)
+        store.commit(extractRange(project, a, b))
+        store.setMarks({ in: null, out: null })
+        player.seek(a)
+      }
+    },
+    [store, player, ripple],
+  )
+
+  const trim = useCallback(
+    (side: 'start' | 'end') => {
+      const { project, selection } = store.getState()
+      const t = player.time
+      const next = rippleTrimTo(project, t, side, selection)
+      if (next === project) return
+      store.commit(next)
+      if (side === 'start') {
+        const before = project.clips.filter((c) => (selection.size ? selection.has(c.id) : true) && c.at < t && c.at + (c.out - c.in) > t)
+        player.seek(Math.min(...before.map((c) => c.at), t))
+      }
+    },
+    [store, player],
+  )
+
+  const duplicate = useCallback(() => {
+    const { project, selection } = store.getState()
+    if (!selection.size) return
+    const r = duplicateClips(project, selection)
+    store.commit(r.project, new Set(r.added))
+  }, [store])
+
+  const marker = useCallback(() => store.commit(addMarker(store.project, player.time)), [store, player])
+
+  const goToEdit = useCallback(
+    (dir: 1 | -1) => {
+      const pts = editPoints(store.project)
+      const t = player.time
+      const target = dir === 1 ? pts.find((x) => x > t + 1e-3) : pts.findLast((x) => x < t - 1e-3)
+      if (target === undefined) return
+      if (player.isPlaying) player.pause()
+      player.seek(target)
+    },
+    [store, player],
+  )
+
+  const mark = useCallback(
+    (edge: 'in' | 'out') => {
+      const { marks } = store.getState()
+      const t = player.time
+      if (edge === 'in') store.setMarks({ in: t, out: marks.out !== null && marks.out > t ? marks.out : null })
+      else store.setMarks({ in: marks.in !== null && marks.in < t ? marks.in : null, out: t })
+    },
+    [store, player],
+  )
+
+  const onVolume = useCallback(
+    (ids: ReadonlySet<number>, volume: number, final: boolean) => {
+      if (!volumeBefore.current) volumeBefore.current = store.beginGesture()
+      store.preview(setVolume(volumeBefore.current, ids, volume))
+      if (final) {
+        store.endGesture(volumeBefore.current)
+        volumeBefore.current = null
+      }
+    },
+    [store],
+  )
+
+  /** When the edit is cuts of one video (picture and sound together), it can go back to the simple editor and export without re-encoding. */
+  const simpleCuts = (() => {
+    const cuts = asSimpleCuts(state.project)
+    const src = cuts ? state.sources.find((s) => s.id === cuts.source) : undefined
+    if (!cuts || !src || src.kind !== 'video') return null
+    const hasSound = state.project.clips.some((c) => audioTracks(state.project).some((t) => t.id === c.track))
+    if (shapeOf(src).hasAudio !== hasSound) return null
+    return { src, clips: cuts.ranges.map(([a, b]) => makeClip(a, b)) }
+  })()
+
+  const toSimple = () => {
+    if (state.project.clips.length === 0) {
+      onSimple({ ...initial, clips: [makeClip(0, initial.media.info.duration)] })
+      return
+    }
+    if (!simpleCuts) {
+      say('The simple editor handles one video on one track. Remove the other files from the timeline to go back.')
+      return
+    }
+    player.pause()
+    handedBack.current = simpleCuts.src.id
+    onSimple({ file: simpleCuts.src.file, url: simpleCuts.src.url, media: simpleCuts.src.media, clips: simpleCuts.clips })
+  }
+
+  // ---- keyboard -----------------------------------------------------------------------------------
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement
+      if (target.closest('input:not([type="range"]), textarea, [contenteditable], dialog')) return
+      const cmd = e.metaKey || e.ctrlKey
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+      if (cmd) {
+        const run: Record<string, () => void> = {
+          z: () => (e.shiftKey ? store.redo() : store.undo()),
+          y: () => store.redo(),
+          k: split,
+          d: duplicate,
+          a: () => store.select(new Set(store.project.clips.map((c) => c.id))),
+        }
+        if (run[key]) {
+          e.preventDefault()
+          run[key]()
+        }
+        return
+      }
+      if (e.altKey) return
+      const run: Record<string, () => void> = {
+        ' ': () => player.toggle(),
+        j: () => player.shuttle(-1),
+        k: () => player.pause(),
+        l: () => player.shuttle(1),
+        v: () => setTool('select'),
+        c: () => setTool('razor'),
+        b: () => setTool('razor'),
+        s: () => setSnapping((on) => !on),
+        i: () => mark('in'),
+        o: () => mark('out'),
+        q: () => trim('start'),
+        w: () => trim('end'),
+        m: marker,
+        ArrowLeft: () => player.step(e.shiftKey ? -5 * frame : -frame),
+        ArrowRight: () => player.step(e.shiftKey ? 5 * frame : frame),
+        ArrowUp: () => goToEdit(-1),
+        ArrowDown: () => goToEdit(1),
+        Home: () => player.seek(0),
+        End: () => player.seek(store.duration),
+        Delete: () => remove(e.shiftKey),
+        Backspace: () => remove(e.shiftKey),
+        Escape: () => {
+          if (store.getState().selection.size) store.select(new Set())
+          else store.setMarks({ in: null, out: null })
+        },
+        '+': () => timeline.current?.zoomBy(1.5),
+        '=': () => timeline.current?.zoomBy(1.5),
+        '-': () => timeline.current?.zoomBy(1 / 1.5),
+        '\\': () => timeline.current?.zoomFit(),
+        '?': () => setShowKeys(true),
+      }
+      if (run[key]) {
+        e.preventDefault()
+        run[key]()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [store, player, split, duplicate, mark, trim, marker, goToEdit, remove, frame])
+
+  // ---- layout -------------------------------------------------------------------------------------
+
+  const startResize = (e: React.PointerEvent) => {
+    const startY = e.clientY
+    const startH = timelineH
+    const move = (ev: PointerEvent) => setTimelineH(Math.round(Math.max(180, Math.min(window.innerHeight - 260, startH - (ev.clientY - startY)))))
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  const used = new Set(state.project.clips.map((c) => c.source))
+  const hasSelection = state.selection.size > 0
+  const ratio = seq.width / seq.height
+
+  return (
+    <div className="adv" style={{ '--adv-tl': `${timelineH}px` } as React.CSSProperties}>
+      <header className="adv-bar">
+        <Wordmark />
+        <input className="adv-name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" spellCheck={false} />
+        <div className="bar-actions">
+          <button type="button" className="btn btn-mode is-on" onClick={toSimple} aria-pressed="true" disabled={exporting} title="Back to the simple editor">
+            <PanelsIcon /> Advanced
+          </button>
+          <button type="button" className="btn btn-icon" onClick={() => store.undo()} disabled={!state.canUndo} title={`Undo (${mod}Z)`} aria-label="Undo">
+            <UndoIcon />
+          </button>
+          <button type="button" className="btn btn-icon" onClick={() => store.redo()} disabled={!state.canRedo} title={`Redo (${mod}⇧Z)`} aria-label="Redo">
+            <UndoIcon flip />
+          </button>
+          <button type="button" className="btn btn-icon adv-keys" onClick={() => setShowKeys(true)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+            <KeyboardIcon />
+          </button>
+          {simpleCuts ? (
+            <ExportControl file={simpleCuts.src.file} clips={simpleCuts.clips} media={simpleCuts.src.media} onBusyChange={setExporting} onMessage={say} />
+          ) : (
+            <RenderExport project={state.project} sources={state.sources} name={`${name}.mp4`} size={seq} fps={fps} onBusyChange={setExporting} onMessage={say} />
+          )}
+        </div>
+      </header>
+
+      <div className="adv-top">
+        <nav className="adv-rail" aria-label="Panels">
+          <RailButton tab="media" current={tab} onPick={setTab} label="Media" icon={<MediaIcon />} />
+          <RailButton tab="audio" current={tab} onPick={setTab} label="Audio" icon={<MusicIcon />} />
+          <RailButton tab="text" current={tab} onPick={setTab} label="Text" icon={<TextIcon />} soon />
+          <RailButton tab="effects" current={tab} onPick={setTab} label="Effects" icon={<SparkIcon />} soon />
+          <RailButton tab="transitions" current={tab} onPick={setTab} label="Transitions" icon={<TransitionIcon />} soon />
+        </nav>
+
+        <AssetsPanel sources={state.sources} used={used} filter={tab === 'audio' ? 'audio' : 'all'} onImport={importFiles} onAdd={(s) => placeAt(s, player.time, null)} onRemove={removeSource} />
+
+        <section className="adv-panel adv-viewer" aria-label="Viewer" ref={screen}>
+          <div className="adv-stage">
+            <div className="adv-screen" ref={previewHost} style={{ aspectRatio: `${seq.width} / ${seq.height}`, width: `min(100cqw, calc(100cqh * ${ratio}))` }} onClick={() => player.toggle()} />
+          </div>
+          <div className="adv-transport">
+            <span className="adv-time" ref={timeEl} aria-live="off" />
+            <div className="adv-transport-mid">
+              <button type="button" className="btn btn-icon btn-quiet" onClick={() => player.step(-frame)} title="One frame back (←)" aria-label="One frame back">
+                <StepIcon />
+              </button>
+              <button type="button" className="btn btn-play" onClick={() => player.toggle()} aria-label={playing ? 'Pause (Space)' : 'Play (Space)'}>
+                {playing ? <PauseIcon /> : <PlayIcon />}
+              </button>
+              <button type="button" className="btn btn-icon btn-quiet" onClick={() => player.step(frame)} title="One frame forward (→)" aria-label="One frame forward">
+                <StepIcon flip />
+              </button>
+              {shuttle !== 0 && shuttle !== 1 && <span className="shuttle">{shuttle < 0 ? `−${-shuttle}×` : `${shuttle}×`}</span>}
+            </div>
+            <div className="adv-transport-end">
+              <span className="adv-fit">Fit</span>
+              <button
+                type="button"
+                className="btn btn-icon btn-quiet"
+                onClick={() => (document.fullscreenElement ? document.exitFullscreen() : screen.current?.requestFullscreen())}
+                title="Full screen"
+                aria-label="Full screen"
+              >
+                <FullscreenIcon />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <PropertiesPanel
+          project={state.project}
+          sources={state.sources}
+          selection={state.selection}
+          fps={fps}
+          size={seq}
+          onVolume={onVolume}
+          onUnlink={(ids) => store.commit(unlink(store.project, ids))}
+          onDelete={() => remove()}
+        />
+      </div>
+
+      <div className="adv-split" onPointerDown={startResize} role="separator" aria-orientation="horizontal" aria-label="Resize the timeline" />
+
+      <section className="adv-panel adv-timeline" aria-label="Timeline">
+        <div className="adv-tools">
+          <div className="adv-tool-group" role="group" aria-label="Tools">
+            <ToolButton on={tool === 'select'} onClick={() => setTool('select')} label="Selection tool (V)">
+              <PointerIcon />
+            </ToolButton>
+            <ToolButton on={tool === 'razor'} onClick={() => setTool('razor')} label="Razor tool (C): click a clip to cut it, Shift+click to cut every track">
+              <RazorIcon />
+            </ToolButton>
+            <span className="tool-sep" />
+            <ToolButton onClick={split} label={`Split at the playhead (${mod}K)`}>
+              <ScissorsIcon />
+            </ToolButton>
+            <ToolButton onClick={() => trim('start')} label="Trim the start up to the playhead (Q)">
+              <TrimIcon />
+            </ToolButton>
+            <ToolButton onClick={() => trim('end')} label="Trim the end from the playhead (W)">
+              <TrimIcon end />
+            </ToolButton>
+            <ToolButton onClick={duplicate} disabled={!hasSelection} label={`Duplicate (${mod}D)`}>
+              <DuplicateIcon />
+            </ToolButton>
+            <ToolButton onClick={() => remove()} disabled={!hasSelection && state.marks.in === null && state.marks.out === null} label="Delete (⌫). With Shift, the other way round: keep or close the gap" danger>
+              <TrashIcon />
+            </ToolButton>
+            <span className="tool-sep" />
+            <ToolButton onClick={marker} label="Add a marker (M)">
+              <MarkerIcon />
+            </ToolButton>
+          </div>
+          <div className="adv-tool-group is-end" role="group" aria-label="Timeline options">
+            <ToolButton on={snapping} onClick={() => setSnapping((on) => !on)} label="Snapping (S)">
+              <MagnetIcon />
+            </ToolButton>
+            <ToolButton on={ripple} onClick={() => setRipple((on) => !on)} label="Close the gap when deleting">
+              <RippleIcon />
+            </ToolButton>
+            <span className="tool-sep" />
+            <button type="button" className="btn btn-icon btn-quiet" onClick={() => timeline.current?.zoomBy(1 / 1.5)} aria-label="Zoom out (−)" title="Zoom out (−)">
+              −
+            </button>
+            <input
+              className="adv-zoom"
+              type="range"
+              min={0}
+              max={1000}
+              value={Math.round(zoom * 1000)}
+              onChange={(e) => timeline.current?.setZoomLevel(Number(e.target.value) / 1000)}
+              aria-label="Zoom"
+            />
+            <button type="button" className="btn btn-icon btn-quiet" onClick={() => timeline.current?.zoomBy(1.5)} aria-label="Zoom in (+)" title="Zoom in (+)">
+              +
+            </button>
+            <button type="button" className="btn btn-icon btn-quiet" onClick={() => timeline.current?.zoomFit()} aria-label="Show everything (\)" title="Show everything (\)">
+              <FitIcon />
+            </button>
+          </div>
+        </div>
+        <ProjectTimeline ref={timeline} store={store} player={player} tool={tool} snapping={snapping} fps={fps} onZoom={setZoom} onDrop={onDrop} />
+      </section>
+
+      {showKeys && <Shortcuts onClose={() => setShowKeys(false)} />}
+
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast.text}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The first audio track with room for a whole source at `at` (when it has sound). */
+function firstFreeAudio(p: ReturnType<ProjectStore['beginGesture']>, at: number, s: Source): number | null {
+  const shape = shapeOf(s)
+  if (!shape.hasAudio) return null
+  const len = shape.still ? STILL_LEN : shape.duration
+  const free = audioTracks(p).find((t) => !t.locked && !clipsOn(p, t.id).some((c) => c.at < at + len - 1e-6 && c.at + (c.out - c.in) > at + 1e-6))
+  return (free ?? audioTracks(p).at(-1)!).id
+}
+
+function RailButton({ tab, current, onPick, label, icon, soon = false }: { tab: Tab; current: Tab; onPick: (t: Tab) => void; label: string; icon: React.ReactNode; soon?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={current === tab ? 'adv-rail-btn is-on' : 'adv-rail-btn'}
+      onClick={() => !soon && onPick(tab)}
+      aria-pressed={current === tab}
+      aria-disabled={soon}
+      title={soon ? `${label}: coming soon` : label}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  )
+}
+
+function ToolButton({ on, onClick, label, disabled, danger, children }: { on?: boolean; onClick: () => void; label: string; disabled?: boolean; danger?: boolean; children: React.ReactNode }) {
+  const cls = ['btn', 'btn-icon', on ? 'is-on' : 'btn-quiet', danger ? 'btn-danger' : ''].filter(Boolean).join(' ')
+  return (
+    <button type="button" className={cls} onClick={onClick} disabled={disabled} aria-pressed={on} title={label} aria-label={label}>
+      {children}
+    </button>
+  )
+}

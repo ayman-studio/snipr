@@ -24,7 +24,7 @@ export interface MediaInfo {
   } | null
 }
 
-export type AnalyzeRequest = { type: 'analyze'; file: File; thumbHeight: number }
+export type AnalyzeRequest = { type: 'analyze'; file: File; thumbHeight: number; allowAudioOnly?: boolean }
 
 export type AnalyzeEvent =
   | { type: 'info'; info: MediaInfo }
@@ -47,3 +47,16 @@ export type ExportEvent =
   | { type: 'progress'; value: number }
   | { type: 'done'; opfsName: string | null; buffer: ArrayBuffer | null; extension: string; mimeType: string }
   | { type: 'error'; message: string }
+
+/** A multi-file edit sent to the render worker (the advanced editor). */
+export interface RenderRequest {
+  type: 'render'
+  sources: { id: number; file: File; kind: 'video' | 'audio' | 'image' }[]
+  /** Clips already filtered to what is seen and heard: visible video tracks and audible audio tracks. */
+  video: { source: number; at: number; in: number; out: number; layer: number }[]
+  audio: { source: number; at: number; in: number; out: number; volume: number }[]
+  duration: number
+  width: number
+  height: number
+  fps: number
+}

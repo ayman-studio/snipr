@@ -1,12 +1,12 @@
 // Main-thread side of the media workers.
 
-import type { AnalyzeEvent, ExportEvent, ExportMode } from './protocol'
+import type { AnalyzeEvent, ExportEvent, ExportMode, ExportRequest, RenderRequest } from './protocol'
 
-export function analyze(file: File, thumbHeight: number, onEvent: (e: AnalyzeEvent) => void): () => void {
+export function analyze(file: File, thumbHeight: number, onEvent: (e: AnalyzeEvent) => void, allowAudioOnly = false): () => void {
   const worker = new Worker(new URL('./analyze.worker.ts', import.meta.url), { type: 'module' })
   worker.onmessage = (ev: MessageEvent<AnalyzeEvent>) => onEvent(ev.data)
   worker.onerror = (ev) => onEvent({ type: 'error', message: ev.message || 'Worker failed' })
-  worker.postMessage({ type: 'analyze', file, thumbHeight })
+  worker.postMessage({ type: 'analyze', file, thumbHeight, allowAudioOnly })
   return () => worker.terminate()
 }
 
@@ -22,6 +22,16 @@ export function startExport(
   onProgress: (value: number) => void,
 ): ExportJob {
   const worker = new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' })
+  return run(worker, { type: 'export', file, ranges, mode } satisfies ExportRequest, onProgress)
+}
+
+/** Renders a multi-file edit of the advanced editor into a new MP4 (everything re-encoded). */
+export function startRender(request: Omit<RenderRequest, 'type'>, onProgress: (value: number) => void): ExportJob {
+  const worker = new Worker(new URL('./render.worker.ts', import.meta.url), { type: 'module' })
+  return run(worker, { type: 'render', ...request } satisfies RenderRequest, onProgress)
+}
+
+function run(worker: Worker, request: ExportRequest | RenderRequest, onProgress: (value: number) => void): ExportJob {
   const done = new Promise<{ blob: Blob; extension: string }>((resolve, reject) => {
     worker.onmessage = async (ev: MessageEvent<ExportEvent>) => {
       const e = ev.data
@@ -51,7 +61,7 @@ export function startExport(
       reject(new Error(ev.message || 'Export failed'))
     }
   })
-  worker.postMessage({ type: 'export', file, ranges, mode })
+  worker.postMessage(request)
   return { done, cancel: () => worker.postMessage({ type: 'cancel' }) }
 }
 
