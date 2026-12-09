@@ -195,14 +195,6 @@ dd {
   }
 }
 
-/* Facts still to fill in: impossible to miss before going live. */
-.todo {
-  padding: 0 4px;
-  border-radius: 4px;
-  background: #5c4200;
-  color: #ffd27a;
-}
-
 .lg-fr {
   margin-top: 80px;
   padding-top: 48px;
