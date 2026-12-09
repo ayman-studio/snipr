@@ -6,8 +6,9 @@
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
-    // Any unknown address shows the editor instead of an error page.
-    "not_found_handling": "single-page-application"
+    // An unknown address gets a real 404 (public/404.html), so search engines never index it as a page.
+    // The app itself only lives at / (with ?from=, #signin=… or ?checkout=…), /legal/ and /privacy/.
+    "not_found_handling": "404-page"
   },
   // The site only lives at its own address: no copy on *.workers.dev, no preview links per version.
   "routes": [{ "pattern": "snipr.video", "custom_domain": true }],

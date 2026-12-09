@@ -3,10 +3,62 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Free online video editor: no upload, no watermark · Snipr</title>
+    <meta name="description" content="Cut, trim and edit videos right in your browser. Free, no account, no watermark, nothing to install: your video never leaves your device." />
+    <link rel="canonical" href="https://snipr.video/" />
     <meta name="color-scheme" content="dark" />
-    <meta name="description" content="Drop a video. Edit. Download. That's it. A video editor in your browser: no upload, no account, no watermark." />
+    <meta name="theme-color" content="#000000" />
+
+    <!-- The headline font: preloaded, the headline is the largest thing on the first screen. -->
+    <link rel="preload" href="/fonts/ClashDisplay-Variable.woff2" as="font" type="font/woff2" crossorigin />
+
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Snipr: cut a video in your browser</title>
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- Link previews (messaging apps, social networks). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Snipr" />
+    <meta property="og:url" content="https://snipr.video/" />
+    <meta property="og:title" content="Snipr: the most effortless video editor on the web" />
+    <meta property="og:description" content="Drop a video. Edit. Download. That's it. Free, no account, no watermark, and your video never leaves your device." />
+    <meta property="og:image" content="https://snipr.video/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Snipr's home page: a film strip, the headline “the most effortless video editor on the web.” and the box to drop a video." />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- What the site is, for search engines. The FAQ is added at build time (scripts/prerender.mjs). -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://snipr.video/#website",
+            "url": "https://snipr.video/",
+            "name": "Snipr",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "WebApplication",
+            "name": "Snipr",
+            "url": "https://snipr.video/",
+            "description": "A free video editor that runs in the browser: cut, trim and export videos without uploading them, without an account and without a watermark.",
+            "applicationCategory": "MultimediaApplication",
+            "operatingSystem": "Any (Chrome, Edge, Safari, Firefox)",
+            "browserRequirements": "Requires a recent browser with WebCodecs",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+            "image": "https://snipr.video/og.jpg",
+            "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+            "sameAs": ["https://github.com/ayman-studio/snipr"]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

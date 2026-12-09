@@ -1,0 +1,5 @@
+# Everything on snipr.video can be crawled, by search engines and AI assistants alike.
+User-agent: *
+Allow: /
+
+Sitemap: https://snipr.video/sitemap.xml

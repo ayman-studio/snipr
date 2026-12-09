@@ -6,6 +6,7 @@ import { WHATS_NEW_EVENT } from '../events'
 import { FilmMark } from '../FilmMark'
 import Floor from '../backdrop/Floor'
 import { CanvaLogo, CapCutLogo, ClipchampLogo, KapwingLogo } from './logos'
+import { FAQ } from './faq'
 import './home.css'
 
 /*
@@ -43,7 +44,7 @@ const ICONS = {
     'M6 13.5c-3 1-3-1.5-4.2-1.8M10 15v-2.3c0-.7.1-1.2-.3-1.6 1.9-.2 3.8-.9 3.8-4.2 0-.9-.3-1.7-.9-2.4.1-.3.4-1.2-.1-2.4 0 0-.7-.2-2.4.9a8 8 0 0 0-4.2 0C4.2 1.9 3.5 2.1 3.5 2.1c-.5 1.2-.2 2.1-.1 2.4-.6.7-.9 1.5-.9 2.4 0 3.3 1.9 4 3.8 4.2-.4.4-.4.9-.3 1.6V15',
 }
 
-type IconName = keyof typeof ICONS
+export type IconName = keyof typeof ICONS
 
 function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
   return (
@@ -83,17 +84,8 @@ const LOCAL_STEPS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'download', title: 'save', text: 'written to your disk, then downloaded' },
 ]
 
-const FAQ: { icon: IconName; q: string; a: string }[] = [
-  { icon: 'lock', q: 'Do you upload my video?', a: 'No. It never leaves your browser.' },
-  { icon: 'film', q: 'Which formats?', a: 'MP4, MOV, WebM. Your export keeps the same format.' },
-  { icon: 'drive', q: 'File size limit?', a: 'None from us. Only your free disk space.' },
-  { icon: 'window', q: 'Which browsers?', a: 'Recent Chrome, Edge, Safari, and Firefox on desktop.' },
-  { icon: 'phone', q: 'iPhone video won’t play on Windows?', a: 'It’s HEVC. Edge may need Microsoft’s free HEVC extension. You can still cut and export.' },
-  { icon: 'gift', q: 'What’s the catch?', a: 'None. Editing runs on your computer, so it stays free. Pro adds the advanced editor and AI.' },
-]
-
 const number = new Intl.NumberFormat('en')
-const YEAR = new Date(__APP_UPDATED__).getFullYear()
+const YEAR = new Date(__APP_UPDATED__).getUTCFullYear()
 
 interface Props {
   /** Opens the file picker, like the import box at the top. */
@@ -103,7 +95,7 @@ interface Props {
 export default function HomeSections({ onPick }: Props) {
   const [cuts, setCuts] = useState<number | null>(null)
   const [yearly, setYearly] = useState(false)
-  const { me } = useSyncExternalStore(subscribeAccount, accountState)
+  const { me } = useSyncExternalStore(subscribeAccount, accountState, accountState)
 
   useEffect(() => {
     if (!statsEnabled) return

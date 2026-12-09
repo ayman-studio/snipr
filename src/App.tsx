@@ -6,11 +6,15 @@ import { type Clip, makeClip } from './core/edit'
 import { MediaData } from './core/media'
 import { forgetProject, type LoadedProject, loadProject, readSummary, wasOpen } from './core/projectSave'
 import { analyze } from './media/client'
-import { AdvancedEditor, type SimpleHandoff } from './ui/advanced/AdvancedEditor'
+import type { SimpleHandoff } from './ui/advanced/AdvancedEditor'
 import { DropScreen } from './ui/DropScreen'
-import { Editor } from './ui/Editor'
+import { type Editors, loadEditors, loadedEditors } from './ui/loadEditors'
 import { Tips } from './ui/Tips'
-import { THUMB_HEIGHT_PX } from './ui/Timeline'
+import { THUMB_HEIGHT_PX } from './ui/thumbSize'
+// The editors' styles stay in the main stylesheet, in the same order as before they were split off,
+// so that the cascade does not change.
+import './ui/advanced/advanced.css'
+import './ui/subtitles/subtitles.css'
 
 // The account window is only loaded the first time a paid button opens it.
 const AccountDialog = lazy(() => import('./ui/account/AccountDialog').then((m) => ({ default: m.AccountDialog })))
@@ -67,7 +71,7 @@ export function App() {
 }
 
 function Account() {
-  const { view } = useSyncExternalStore(subscribeAccount, accountState)
+  const { view } = useSyncExternalStore(subscribeAccount, accountState, accountState)
   // Stays mounted once loaded, so the window can fade out when it closes.
   const [loaded, setLoaded] = useState(false)
   if (view && !loaded) setLoaded(true)
@@ -85,9 +89,11 @@ function Screens() {
   const [, refresh] = useReducer((n: number) => n + 1, 0)
   const [wantsAdvanced, setAdvanced] = useState(readAdvanced)
   // The advanced editor is Pro: closed to everyone until payment opens, then for Pro only.
-  const account = useSyncExternalStore(subscribeAccount, accountState)
+  const account = useSyncExternalStore(subscribeAccount, accountState, accountState)
   const advanced = wantsAdvanced && account.phase === 'ready' && Boolean(account.me?.pro)
   const stopAnalysis = useRef<(() => void) | null>(null)
+  /** Counts the videos opened, so that a slow editor fetch never shows a video that was replaced. */
+  const opening = useRef(0)
   const current = useRef(phase)
   const advancedOn = useRef(advanced)
   useEffect(() => {
@@ -108,7 +114,7 @@ function Screens() {
   useEffect(() => {
     if (!resuming) return
     let alive = true
-    loadProject().then((saved) => {
+    Promise.all([loadProject(), loadEditors().catch(() => null)]).then(([saved]) => {
       if (!alive) return
       if (saved) setPhase({ kind: 'project', saved })
       else setPhase({ kind: 'empty' })
@@ -123,7 +129,7 @@ function Screens() {
       if (!proComingSoon) openAccount({ kind: 'pro', reason: 'advanced' })
       return
     }
-    const saved = await loadProject()
+    const [saved] = await Promise.all([loadProject(), loadEditors().catch(() => null)])
     if (!saved) {
       void forgetProject()
       setPhase({ kind: 'empty', error: 'The saved edit couldn’t be read back from this browser.' })
@@ -151,6 +157,7 @@ function Screens() {
       }, 1000)
     }
     setPhase({ kind: 'loading', file })
+    const token = ++opening.current
     let media: MediaData | null = null
     stopAnalysis.current = analyze(file, THUMB_HEIGHT_PX, (e) => {
       switch (e.type) {
@@ -158,7 +165,17 @@ function Screens() {
           media = new MediaData(e.info)
           {
             const ready = media
-            smoothly(() => setPhase({ kind: 'editing', file, url: URL.createObjectURL(file), media: ready, extra }))
+            const show = () => {
+              // Another video was opened meanwhile.
+              if (opening.current !== token) return
+              smoothly(() => setPhase({ kind: 'editing', file, url: URL.createObjectURL(file), media: ready, extra }))
+            }
+            loadEditors().then(show, () => {
+              if (opening.current !== token) return
+              stopAnalysis.current?.()
+              stopAnalysis.current = null
+              setPhase({ kind: 'empty', error: 'Snipr couldn’t load the editor. Check your connection and reload the page.' })
+            })
           }
           break
         case 'keyframes':
@@ -191,7 +208,7 @@ function Screens() {
   }, [])
 
   // "Edit in Snipr": the video handed over by another site opens like a dropped one.
-  const bridge = useSyncExternalStore(subscribeBridge, bridgeState)
+  const bridge = useSyncExternalStore(subscribeBridge, bridgeState, bridgeState)
   useEffect(() => {
     const take = () => {
       const file = takeBridgeFile()
@@ -245,6 +262,13 @@ function Screens() {
   }, [open])
 
   if (phase.kind === 'resuming') return null
+  // The editors are loaded before any of these phases is entered; this only guards against a failed fetch.
+  const ed = loadedEditors()
+  if ((phase.kind === 'project' || phase.kind === 'editing') && !ed) {
+    void loadEditors().then(refresh, () => undefined)
+    return null
+  }
+  const { AdvancedEditor, Editor } = ed ?? ({} as Editors)
   // The saved project opens in the advanced editor, which is Pro: wait to know who is signed in.
   const proKnown = account.phase === 'off' || account.phase === 'ready'
   if (phase.kind === 'project' && !proKnown) return null

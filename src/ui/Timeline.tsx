@@ -4,8 +4,7 @@ import type { Player } from '../core/player'
 import type { EditorStore } from '../core/store'
 import { SIMPLE_LAYOUT, TimelineView, timelineHeight } from './timelineView'
 
-/** Thumbnail height requested from the worker: the track height at 2x pixel density. */
-export const THUMB_HEIGHT_PX = 116
+export { THUMB_HEIGHT_PX } from './thumbSize'
 
 export interface TimelineHandle {
   zoomBy: (factor: number) => void

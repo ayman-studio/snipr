@@ -8,7 +8,7 @@
     "predev": "node scripts/fetch-fonts.mjs",
     "dev": "vite",
     "prebuild": "node scripts/fetch-fonts.mjs",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && vite build --ssr src/prerender.tsx --outDir dist-ssr --emptyOutDir --logLevel warn && node scripts/prerender.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy"

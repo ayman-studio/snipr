@@ -40,7 +40,8 @@ export function InfoBar() {
         </span>
         <span className="info-item">
           <Icon path="M2.5 6.5h11M5 1.8v2.4M11 1.8v2.4M3.5 3h9a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
-          updated {new Date(__APP_UPDATED__).toLocaleDateString('en', DATE)}
+          {/* In UTC: the page is prerendered at build time, the date must read the same everywhere. */}
+          updated {new Date(__APP_UPDATED__).toLocaleDateString('en', { ...DATE, timeZone: 'UTC' })}
         </span>
         <button type="button" className="info-item info-link" onClick={() => dialog.current?.showModal()}>
           <Icon path="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01" />

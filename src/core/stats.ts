@@ -1,10 +1,14 @@
 /**
  * Anonymous usage counters: how many visits, how many videos cut. Each one is a bare "+1" sent to a
- * small counting service (a Cloudflare Worker, see CLAUDE.md for the API it must offer). Nothing about
- * the visitor or the video is sent: no cookie, no identifier, no file name, no size, no duration.
+ * small counting service (a Cloudflare Worker). Nothing about the visitor or the video is sent: no
+ * cookie, no identifier, no file name, no size, no duration.
  *
- * The service address comes from VITE_STATS_URL. When it is not set, nothing is sent and the counters
- * are not shown.
+ * The service address comes from VITE_STATS_URL (BASE, no trailing slash). When it is not set, nothing
+ * is sent and the counters are not shown. The service must offer:
+ * - `GET BASE` → 200, JSON `{ "visits": 1234, "cuts": 567 }`;
+ * - `POST BASE/visit` and `POST BASE/cut` → +1, no body, answered with 200 or 204;
+ * - `Access-Control-Allow-Origin` for https://snipr.video (and http://localhost:5173 in dev).
+ * A visit is counted once per tab, after the first render; a cut when an export is downloaded.
  */
 
 const base = (import.meta.env.VITE_STATS_URL as string | undefined)?.trim().replace(/\/+$/, '')

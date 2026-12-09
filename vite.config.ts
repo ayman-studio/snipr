@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
@@ -40,23 +40,49 @@ function ortWasmFromCdn(): Plugin {
   }
 }
 
+/**
+ * The publisher's details on /legal/ and /privacy/ (name, SIREN, address, phone) are not in the repository:
+ * they are filled in at build time from SNIPR_LEGAL_NAME, SNIPR_LEGAL_SIREN, SNIPR_LEGAL_ADDRESS and
+ * SNIPR_LEGAL_PHONE (in .env.local, or GitHub variables for the deploy workflow, which refuses to deploy
+ * without them). Without them the pages say "not set". They never reach the scripts of the site.
+ */
+function legalDetails(mode: string): Plugin {
+  const env = { ...loadEnv(mode, process.cwd(), 'SNIPR_LEGAL_'), ...process.env }
+  const escape = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  const value = (key: string) => escape(env[`SNIPR_LEGAL_${key}`]?.trim() || '(not set)')
+  const phone = env.SNIPR_LEGAL_PHONE?.trim()
+  const fields: Record<string, string> = {
+    name: value('NAME'),
+    siren: value('SIREN'),
+    address: value('ADDRESS'),
+    phone: phone ? `<a href="tel:${escape(phone.replace(/[^\d+]/g, ''))}">${escape(phone)}</a>` : '(not set)',
+  }
+  return {
+    name: 'snipr:legal-details',
+    transformIndexHtml: (html) => html.replace(/\{\{legal\.(\w+)\}\}/g, (all, key: string) => fields[key] ?? all),
+  }
+}
+
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(), ortWasmFromCdn()],
+export default defineConfig(({ isSsrBuild, mode }) => ({
+  plugins: [react(), ortWasmFromCdn(), legalDetails(mode)],
   worker: { format: 'es', plugins: () => [ortWasmFromCdn()] },
   // Shown in the info bar under the import box.
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_UPDATED__: JSON.stringify(lastUpdate()),
   },
-  build: {
-    rollupOptions: {
-      // The editor, plus two plain pages linked from the footer: /legal/ and /privacy/.
-      input: {
-        main: fileURLToPath(new URL('./index.html', import.meta.url)),
-        legal: fileURLToPath(new URL('./legal/index.html', import.meta.url)),
-        privacy: fileURLToPath(new URL('./privacy/index.html', import.meta.url)),
+  // `vite build --ssr src/prerender.tsx` (see scripts/prerender.mjs) only builds the prerender entry.
+  build: isSsrBuild
+    ? {}
+    : {
+        rollupOptions: {
+          // The editor, plus two plain pages linked from the footer: /legal/ and /privacy/.
+          input: {
+            main: fileURLToPath(new URL('./index.html', import.meta.url)),
+            legal: fileURLToPath(new URL('./legal/index.html', import.meta.url)),
+            privacy: fileURLToPath(new URL('./privacy/index.html', import.meta.url)),
+          },
+        },
       },
-    },
-  },
-})
+}))

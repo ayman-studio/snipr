@@ -1,5 +1,6 @@
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { ProjectSummary } from '../core/projectSave'
+import { useHydrated } from './hydrated'
 import { InfoBar } from './InfoBar'
 import { Wordmark } from './Wordmark'
 
@@ -12,7 +13,7 @@ const Film3D = lazy(() => import('./film3d/Film3D'))
 const Trail = lazy(() => import('./backdrop/Trail'))
 // The sections under the hero (how it works, pricing, FAQ...) come in their own chunk too.
 const HomeSections = lazy(() => import('./home/HomeSections'))
-const wantsGlow = window.matchMedia?.('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches ?? false
+const wantsGlow = typeof window !== 'undefined' && (window.matchMedia?.('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches ?? false)
 
 /** The promises under the headline. Each icon is one small stroked path on a 16px grid, drawn for Snipr. */
 const TAGS: { label: string; icon: string }[] = [
@@ -60,6 +61,8 @@ interface Props {
 export function DropScreen({ loading: opening, incoming, error, onOpen, saved, onResume, onForget }: Props) {
   const loading = opening || !!incoming
   const input = useRef<HTMLInputElement>(null)
+  // The page comes prerendered (scripts/prerender.mjs): the canvases are added once React has taken it over.
+  const live = useHydrated()
 
   return (
     <div className="home">
@@ -85,22 +88,24 @@ export function DropScreen({ loading: opening, incoming, error, onOpen, saved, o
       <main className="hero">
         <div className="hero-bg" aria-hidden="true">
           <Suspense fallback={null}>
-            <Waves
-              colors={['#737373', '#e5e5e5', '#525252']}
-              spacing={1}
-              spread={1}
-              heat={1}
-              speed={1}
-              fill={0.2}
-              grain={0.2}
-              pointer
-              clickWave
-            />
+            {live && (
+              <Waves
+                colors={['#737373', '#e5e5e5', '#525252']}
+                spacing={1}
+                spread={1}
+                heat={1}
+                speed={1}
+                fill={0.2}
+                grain={0.2}
+                pointer
+                clickWave
+              />
+            )}
           </Suspense>
         </div>
         <div className="hero-mark" aria-hidden="true">
           <Suspense fallback={null}>
-            <Film3D />
+            {live && <Film3D />}
           </Suspense>
         </div>
         <h1 className="hero-title">
@@ -147,7 +152,7 @@ export function DropScreen({ loading: opening, incoming, error, onOpen, saved, o
           )}
         </div>
 
-        {saved && !loading && onResume && onForget && <ResumeCard saved={saved} onResume={onResume} onForget={onForget} />}
+        {live && saved && !loading && onResume && onForget && <ResumeCard saved={saved} onResume={onResume} onForget={onForget} />}
 
         {error && (
           <p className="drop-error" role="alert">
@@ -160,7 +165,7 @@ export function DropScreen({ loading: opening, incoming, error, onOpen, saved, o
         <div className="hero-edge" aria-hidden="true" />
       </main>
 
-      {wantsGlow && (
+      {live && wantsGlow && (
         <Suspense fallback={null}>
           {/* The light that trails behind the cursor. */}
           <Trail className="home-glow" intensity={0.3} width={1} linger={1.4} glow={1} clickBurst />

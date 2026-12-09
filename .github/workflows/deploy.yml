@@ -15,6 +15,11 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       VITE_STATS_URL: ${{ vars.VITE_STATS_URL }}
+      # The publisher's details of the legal pages, kept out of the repository (see vite.config.ts).
+      SNIPR_LEGAL_NAME: ${{ vars.SNIPR_LEGAL_NAME }}
+      SNIPR_LEGAL_SIREN: ${{ vars.SNIPR_LEGAL_SIREN }}
+      SNIPR_LEGAL_ADDRESS: ${{ vars.SNIPR_LEGAL_ADDRESS }}
+      SNIPR_LEGAL_PHONE: ${{ vars.SNIPR_LEGAL_PHONE }}
     steps:
       - uses: actions/checkout@v7
 
@@ -23,7 +28,7 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Check the secrets
+      - name: Check the secrets and variables
         run: |
           missing=""
           for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
@@ -31,6 +36,15 @@ jobs:
           done
           if [ -n "$missing" ]; then
             echo "::error::Missing GitHub secrets:$missing (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          # The legal notice is mandatory: never put the site online without its publisher's details.
+          missing=""
+          for v in SNIPR_LEGAL_NAME SNIPR_LEGAL_SIREN SNIPR_LEGAL_ADDRESS SNIPR_LEGAL_PHONE; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub variables:$missing (Settings > Secrets and variables > Actions > Variables)"
             exit 1
           fi
 
