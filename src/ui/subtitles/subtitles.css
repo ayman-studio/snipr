@@ -1,0 +1,207 @@
+/* Auto subtitles: the panel beside the preview, and the layer drawn over it. */
+
+.subs-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.subs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.subs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 6px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.subs-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  font-size: 13px;
+}
+
+.subs-body p {
+  margin: 0;
+}
+
+.subs-muted {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.subs-row {
+  display: flex;
+  gap: 8px;
+}
+
+.subs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.subs-field select {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.subs-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.subs-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform 200ms;
+}
+
+.subs-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.subs-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.subs-switch input {
+  accent-color: var(--accent);
+}
+
+.subs-seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.subs-seg button,
+.subs-chip {
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: 500 12px var(--mono);
+  cursor: pointer;
+}
+
+.subs-seg button + button {
+  border-left: 1px solid var(--line);
+}
+
+.subs-chip {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.subs-seg button.is-on,
+.subs-chip.is-on {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.subs-lines {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 6px 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.subs-lines li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 12px;
+}
+
+.subs-time {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--subtle);
+  font: 12px var(--mono);
+  cursor: pointer;
+}
+
+.subs-time:hover {
+  color: var(--accent);
+}
+
+.subs-lines input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.subs-lines input:hover {
+  border-color: var(--line);
+}
+
+.subs-lines input:focus {
+  border-color: var(--accent);
+  outline: none;
+  background: var(--bg);
+}
+
+.subs-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.export-note {
+  margin: 0;
+  padding: 4px 10px 10px 36px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}

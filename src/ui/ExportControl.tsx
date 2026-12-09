@@ -4,7 +4,7 @@ import type { MediaData } from '../core/media'
 import { countCut } from '../core/stats'
 import { type ExportJob, exportName, startExport, startRender } from '../media/client'
 import { planCopy, type Range } from '../media/plan'
-import type { ExportMode } from '../media/protocol'
+import type { ExportMode, RenderRequest } from '../media/protocol'
 import { CustomExportFields } from './CustomExportFields'
 import { deliver, exportLabel } from './deliver'
 import { type CustomExport, customFps, customSize, loadCustom, saveCustom } from './exportSettings'
@@ -16,6 +16,8 @@ interface Props {
   media: MediaData
   onBusyChange: (busy: boolean) => void
   onMessage: (text: string) => void
+  /** Subtitles to burn in: then the video is always rendered again. */
+  captions?: RenderRequest['captions'] | null
 }
 
 const MODE_KEY = 'snipr:export-mode'
@@ -26,7 +28,7 @@ const canEncode = typeof VideoEncoder !== 'undefined'
  * One click exports with the default settings. The arrow next to it holds the choices: the same as the
  * original (fast and lossless, or frame-exact), or a custom resolution, frame rate and quality.
  */
-export function ExportControl({ file, clips, media, onBusyChange, onMessage }: Props) {
+export function ExportControl({ file, clips, media, onBusyChange, onMessage, captions }: Props) {
   const [mode, setMode] = useState<ExportMode>(() => {
     const saved = localStorage.getItem(MODE_KEY)
     return saved === 'exact' && canEncode ? 'exact' : 'copy'
@@ -56,7 +58,7 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage }: P
     setOpen(false)
     setProgress(0)
     onBusyChange(true)
-    const j = kind === 'custom' ? startCustom() : startExport(file, mode === 'copy' ? plan.ranges : ranges, mode, setProgress)
+    const j = kind === 'custom' || captions ? startCustom() : startExport(file, mode === 'copy' ? plan.ranges : ranges, mode, setProgress)
     job.current = j
     try {
       const { blob, extension } = await j.done
@@ -75,10 +77,14 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage }: P
     }
   }
 
-  /** Custom settings: the cuts are rendered again into an MP4, like an edit of the advanced editor. */
+  /**
+   * Custom settings, or subtitles: the cuts are rendered again into an MP4, like an edit of the advanced
+   * editor. With subtitles and "same as the original", at the original's size and frame rate.
+   */
   const startCustom = () => {
     const v = media.info.video
-    const size = customSize(custom, v?.width ?? 1920, v?.height ?? 1080)
+    const original = kind !== 'custom'
+    const size = original ? { width: v?.width ?? 1920, height: v?.height ?? 1080 } : customSize(custom, v?.width ?? 1920, v?.height ?? 1080)
     let at = 0
     const video = ranges.map(([a, b]) => {
       const c = { source: 1, at, in: a, out: b, layer: 0 }
@@ -92,8 +98,9 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage }: P
         audio: media.info.audio ? video.map((c) => ({ source: 1, at: c.at, in: c.in, out: c.out, volume: 1 })) : [],
         duration: at,
         ...size,
-        fps: customFps(custom, v?.frameRate ?? 30),
-        quality: custom.quality,
+        fps: original ? (v?.frameRate ?? 30) : customFps(custom, v?.frameRate ?? 30),
+        quality: original ? 'high' : custom.quality,
+        ...(captions ? { captions } : {}),
       },
       setProgress,
     )
@@ -171,7 +178,10 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage }: P
               </span>
             </span>
           </label>
-          {kind === 'original' && (
+          {kind === 'original' && captions && (
+            <p className="export-note">Subtitles are burned into the picture, so the video is rendered again, as an MP4, at its original size.</p>
+          )}
+          {kind === 'original' && !captions && (
             <div className="export-sub">
               <label className={`export-option ${mode === 'copy' ? 'is-checked' : ''}`}>
                 <input type="radio" name="mode" checked={mode === 'copy'} onChange={() => choose('copy')} />

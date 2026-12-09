@@ -29,6 +29,7 @@ import {
   getFirstEncodableAudioCodec,
   getFirstEncodableVideoCodec,
 } from 'mediabunny'
+import { CAPTION_FONT, captionAt, drawCaption } from '../core/captions'
 import { openOpfsTarget, type OpfsTarget } from './opfs'
 import type { ExportEvent, RenderRequest } from './protocol'
 
@@ -95,6 +96,7 @@ async function render(req: RenderRequest, target: Target) {
     await output.start()
 
     const pictures = new Pictures(req, fps, total, width, height, input, files)
+    if (req.captions) await loadFonts(req.captions.fonts)
     const sound = audioOut ? new Mixer(req, input, files) : null
 
     // One second at a time: its frames, then its sound.
@@ -106,6 +108,10 @@ async function render(req: RenderRequest, target: Target) {
         ctx.fillStyle = '#000'
         ctx.fillRect(0, 0, width, height)
         await pictures.draw(i, ctx)
+        if (req.captions) {
+          const t = i / fps + 1e-4
+          drawCaption(ctx, captionAt(req.captions.placed, t), t, width, height, req.captions.style)
+        }
         await videoOut.add(i / fps, 1 / fps)
         if (i % 10 === 0) post({ type: 'progress', value: i / total })
       }
@@ -127,6 +133,22 @@ async function render(req: RenderRequest, target: Target) {
   } finally {
     for (const i of inputs.values()) i.dispose()
   }
+}
+
+/** The subtitle font, in the worker (it doesn't see the page's fonts). Falls back to the system font. */
+async function loadFonts(urls: string[]) {
+  const fonts = (self as unknown as { fonts?: FontFaceSet }).fonts
+  if (!fonts) return
+  await Promise.all(
+    urls.map(async (url) => {
+      try {
+        const face = new FontFace(CAPTION_FONT, `url(${url})`, { weight: '100 900' })
+        fonts.add(await face.load())
+      } catch {
+        // The system font will do.
+      }
+    }),
+  )
 }
 
 /** The best codec the browser can encode at the sequence size, scaled down if it can't do that size. */

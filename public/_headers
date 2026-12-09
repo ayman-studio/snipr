@@ -2,13 +2,17 @@
 # - CSP: the site only loads and runs its own files. Videos never leave the browser: they are read as blob: URLs.
 #   If the stats service (VITE_STATS_URL) lives on another origin, add that origin to connect-src. The Pro backend
 #   (VITE_API_URL) is https://api.snipr.video. Stripe Checkout is a full-page navigation, not a fetch: nothing to add.
+#   Auto subtitles (Pro, on the device): the speech model is downloaded from Hugging Face (huggingface.co, which
+#   redirects to *.huggingface.co / *.hf.co), and its runtime's .wasm (too big for Cloudflare) from jsDelivr; running
+#   WebAssembly needs 'wasm-unsafe-eval'. Nothing is fetched until someone clicks "Make subtitles", and no script
+#   comes from those hosts: only data.
 # - No Cross-Origin-Opener-Policy on purpose: a site that opens Snipr with ?from=… must stay its opener, or
 #   « Edit in Snipr » could not send the video nor get the edit back (src/core/bridge.ts). No COEP either:
 #   Snipr does not use SharedArrayBuffer.
 # - Cache: files in /assets carry a hash of their content in their name (vite), browsers keep them a year.
 #   The page itself is checked again on every visit, so a new version shows up at once.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob: data: https://api.snipr.video; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob: data: https://api.snipr.video https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

@@ -15,6 +15,9 @@ const base = (import.meta.env.VITE_API_URL as string | undefined)?.trim().replac
 
 export const accountEnabled = Boolean(base)
 
+/** Address of the Pro backend, for the workers that call it (server transcription). Null when there is none. */
+export const apiBase: string | null = base || null
+
 export type Item = 'pro-monthly' | 'pro-yearly' | 'credits-120' | 'credits-500'
 
 export interface Me {

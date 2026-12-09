@@ -1,6 +1,7 @@
 // Main-thread side of the media workers.
 
 import type { AnalyzeEvent, ExportEvent, ExportMode, ExportRequest, RenderRequest } from './protocol'
+import type { SpeechEvent, SpeechRequest } from './speech.worker'
 
 export function analyze(file: File, thumbHeight: number, onEvent: (e: AnalyzeEvent) => void, allowAudioOnly = false): () => void {
   const worker = new Worker(new URL('./analyze.worker.ts', import.meta.url), { type: 'module' })
@@ -81,4 +82,45 @@ export function download(blob: Blob, name: string): void {
 export function exportName(sourceName: string, extension: string): string {
   const base = sourceName.replace(/\.[^.]+$/, '') || 'video'
   return `${base} (snipr)${extension.startsWith('.') ? extension : `.${extension}`}`
+}
+
+/** Finds the words said in the kept parts of a video (auto subtitles), on the device or on the Pro server. */
+export function startSpeech(
+  request: Omit<SpeechRequest, 'type'>,
+  onProgress: (stage: 'model' | 'listen', value: number) => void,
+): { done: Promise<Extract<SpeechEvent, { type: 'done' }>>; cancel: () => void } {
+  const worker = new Worker(new URL('./speech.worker.ts', import.meta.url), { type: 'module' })
+  let reject: (e: Error) => void = () => {}
+  const done = new Promise<Extract<SpeechEvent, { type: 'done' }>>((resolve, rej) => {
+    reject = rej
+    worker.onmessage = (ev: MessageEvent<SpeechEvent>) => {
+      const e = ev.data
+      if (e.type === 'progress') onProgress(e.stage, e.value)
+      else {
+        worker.terminate()
+        if (e.type === 'done') resolve(e)
+        else rej(new SpeechFailure(e.code, e.message))
+      }
+    }
+    worker.onerror = (ev) => {
+      worker.terminate()
+      rej(new SpeechFailure(request.engine === 'device' ? 'device' : 'server', ev.message || 'The speech worker failed.'))
+    }
+  })
+  worker.postMessage({ type: 'transcribe', ...request } satisfies SpeechRequest)
+  return {
+    done,
+    cancel: () => {
+      worker.terminate()
+      reject(new DOMException('Canceled', 'AbortError'))
+    },
+  }
+}
+
+export class SpeechFailure extends Error {
+  code: Extract<SpeechEvent, { type: 'error' }>['code']
+  constructor(code: SpeechFailure['code'], message: string) {
+    super(message)
+    this.code = code
+  }
 }

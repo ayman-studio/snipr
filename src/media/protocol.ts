@@ -1,5 +1,7 @@
 // Messages exchanged with the media workers.
 
+import type { CaptionStyle, Placed } from '../core/captions'
+
 export interface MediaInfo {
   duration: number
   mimeType: string
@@ -71,4 +73,6 @@ export interface RenderRequest {
   height: number
   fps: number
   quality: 'low' | 'medium' | 'high'
+  /** Subtitles burned into the picture, already placed on the output's time. */
+  captions?: { placed: Placed[]; style: CaptionStyle; fonts: string[] }
 }

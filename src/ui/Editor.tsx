@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { canUsePro, openAccount } from '../core/account'
 import { type Clip, clipOffset, makeClip, removeClip, removeRange, splitAt } from '../core/edit'
 import type { MediaData } from '../core/media'
@@ -8,10 +8,13 @@ import './advanced/advanced.css'
 import { ExportControl } from './ExportControl'
 import { timecode } from './format'
 import { findSilences, removedLength, removeSourceRanges } from '../core/silence'
-import { PauseIcon, PlayIcon, ScissorsIcon, SilenceIcon, TrashIcon, UndoIcon } from './icons'
+import { CaptionsIcon, PauseIcon, PlayIcon, ScissorsIcon, SilenceIcon, TrashIcon, UndoIcon } from './icons'
 import { ModeSwitch } from './ModeSwitch'
 import { Timeline, type TimelineHandle } from './Timeline'
 import { HomeLink } from './HomeLink'
+import { type Captions, loadCaptions, placeCaptions, saveCaptions } from '../core/captions'
+import { captionFonts } from './subtitles/fonts'
+import { SubtitleLayer, SubtitlesPanel } from './subtitles/Subtitles'
 
 interface Props {
   file: File
@@ -50,6 +53,18 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
   const timeEl = useRef<HTMLSpanElement>(null)
   const timeline = useRef<TimelineHandle>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const key = fileKey(file)
+  const [captions, setCaptionsState] = useState<Captions | null>(() => loadCaptions(key))
+  const [subsOpen, setSubsOpen] = useState(false)
+  const setCaptions = useCallback(
+    (c: Captions | null) => {
+      setCaptionsState(c)
+      saveCaptions(key, c)
+    },
+    [key],
+  )
+  const placed = useMemo(() => (captions ? placeCaptions(captions.captions, state.clips) : []), [captions, state.clips])
+  const burned = captions?.on && placed.length ? { placed, style: captions.style, fonts: captionFonts() } : null
 
   // Mount the player, keep it in sync with the edit, restore earlier cuts on this same file.
   useEffect(() => {
@@ -168,6 +183,15 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
     })
   }, [store, player, media])
 
+  // Pro: auto subtitles, in a panel beside the preview.
+  const toggleSubtitles = useCallback(() => {
+    if (!canUsePro()) {
+      openAccount({ kind: 'pro', reason: 'subtitles' })
+      return
+    }
+    setSubsOpen((o) => !o)
+  }, [])
+
   // Keyboard shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -269,16 +293,37 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
             file={file}
             clips={state.clips}
             media={media}
+            captions={burned}
             onBusyChange={setExporting}
             onMessage={(text) => setToast({ text })}
           />
         </div>
       </header>
 
-      <main className="stage">
-        <div className="preview" ref={previewHost} style={{ aspectRatio: `${width} / ${height}`, width: `min(100cqw, calc(100cqh * ${width / height}))` }} onClick={() => player.toggle()}>
-          {previewError && <p className="preview-error">{previewError}</p>}
+      <main className={`stage ${subsOpen ? 'has-panel' : ''}`}>
+        <div className="stage-view">
+          <div className="preview" ref={previewHost} style={{ aspectRatio: `${width} / ${height}`, width: `min(100cqw, calc(100cqh * ${width / height}))` }} onClick={() => player.toggle()}>
+            {captions?.on && <SubtitleLayer player={player} placed={placed} style={captions.style} />}
+            {previewError && <p className="preview-error">{previewError}</p>}
+          </div>
         </div>
+        {subsOpen && (
+          <SubtitlesPanel
+            file={file}
+            clips={state.clips}
+            hasSound={Boolean(media.info.audio)}
+            player={player}
+            placed={placed}
+            captions={captions}
+            onChange={(c) => {
+              const before = captions
+              setCaptions(c)
+              if (!c && before) setToast({ text: 'Subtitles removed.', action: { label: 'Undo', run: () => setCaptions(before) } })
+            }}
+            onClose={() => setSubsOpen(false)}
+            onMessage={(text) => setToast({ text })}
+          />
+        )}
       </main>
 
       <section className="controls" aria-label="Playback and editing">
@@ -292,6 +337,9 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
           </button>
           <button type="button" className="btn" onClick={removeSilences} disabled={exporting} data-tip="cut every pause, in one click (pro)">
             <SilenceIcon /> Silences
+          </button>
+          <button type="button" className={`btn ${subsOpen ? 'is-on' : ''}`} onClick={toggleSubtitles} disabled={exporting} aria-pressed={subsOpen} data-tip="words on screen, made on your computer (pro)">
+            <CaptionsIcon /> Subtitles
           </button>
           <button type="button" className="btn btn-danger" onClick={remove} disabled={!hasSelection} data-tip="delete the selection (⌫)">
             <TrashIcon /> Delete
