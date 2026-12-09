@@ -14,6 +14,8 @@ export class MediaData {
   thumbs: Thumb[] = []
   peaks: Float32Array | null = null
   peakRate = 100
+  /** True once the waveform covers the whole file. */
+  peaksDone = false
   private listeners = new Set<() => void>()
 
   constructor(info: MediaInfo) {

@@ -177,6 +177,7 @@ function Screens() {
           if (media) {
             media.peaks = e.peaks
             media.peakRate = e.rate
+            media.peaksDone = e.done
             media.changed()
           }
           break

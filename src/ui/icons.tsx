@@ -29,6 +29,15 @@ export function ScissorsIcon() {
   )
 }
 
+/** A waveform with its quiet ends cut away: "remove silences". */
+export function SilenceIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M2.5 12h3M9 8v8M12 5v14M15 8v8M18.5 12h3" />
+    </svg>
+  )
+}
+
 export function TrashIcon() {
   return (
     <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { canUsePro, openAccount } from '../core/account'
 import { type Clip, clipOffset, makeClip, removeClip, removeRange, splitAt } from '../core/edit'
 import type { MediaData } from '../core/media'
 import { Player } from '../core/player'
@@ -6,7 +7,8 @@ import { EditorStore, fileKey } from '../core/store'
 import './advanced/advanced.css'
 import { ExportControl } from './ExportControl'
 import { timecode } from './format'
-import { PauseIcon, PlayIcon, ScissorsIcon, TrashIcon, UndoIcon } from './icons'
+import { findSilences, removedLength, removeSourceRanges } from '../core/silence'
+import { PauseIcon, PlayIcon, ScissorsIcon, SilenceIcon, TrashIcon, UndoIcon } from './icons'
 import { ModeSwitch } from './ModeSwitch'
 import { Timeline, type TimelineHandle } from './Timeline'
 import { HomeLink } from './HomeLink'
@@ -135,6 +137,37 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
     }
   }, [store, player])
 
+  // Pro: cuts every pause longer than half a second, from the waveform, on the device. One undo brings them back.
+  const removeSilences = useCallback(() => {
+    if (!canUsePro()) {
+      openAccount({ kind: 'pro', reason: 'silences' })
+      return
+    }
+    if (!media.info.audio) {
+      setToast({ text: 'This video has no sound: no silence to remove.' })
+      return
+    }
+    if (!media.peaks || !media.peaksDone) {
+      setToast({ text: 'Still listening to the sound, try again in a moment.' })
+      return
+    }
+    const clips = store.getState().clips
+    const silences = findSilences(media.peaks, media.peakRate, media.info.duration)
+    const next = removeSourceRanges(clips, silences)
+    if (next === clips) {
+      setToast({ text: 'No silence found.' })
+      return
+    }
+    const removed = removedLength(clips, silences)
+    const count = silences.filter((r) => clips.some((c) => r.end > c.start && r.start < c.end)).length
+    store.commit(next)
+    player.seek(0)
+    setToast({
+      text: `Removed ${count} ${count === 1 ? 'silence' : 'silences'}, ${removed < 10 ? removed.toFixed(1) : Math.round(removed)} s.`,
+      action: { label: 'Undo', run: () => store.undo() },
+    })
+  }, [store, player, media])
+
   // Keyboard shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -256,6 +289,9 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
         <div className="tools">
           <button type="button" className="btn" onClick={split} data-tip="split at the playhead (S)">
             <ScissorsIcon /> Split
+          </button>
+          <button type="button" className="btn" onClick={removeSilences} disabled={exporting} data-tip="cut every pause, in one click (pro)">
+            <SilenceIcon /> Silences
           </button>
           <button type="button" className="btn btn-danger" onClick={remove} disabled={!hasSelection} data-tip="delete the selection (⌫)">
             <TrashIcon /> Delete

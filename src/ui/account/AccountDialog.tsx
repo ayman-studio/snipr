@@ -16,6 +16,7 @@ import {
   sendSignInLink,
   signOut,
   subscribeAccount,
+  type ProReason,
   type View,
 } from '../../core/account'
 import './account.css'
@@ -65,7 +66,7 @@ export function AccountDialog() {
 function Body({ view, me, founderSeats }: { view: View; me: Me | null; founderSeats: number }) {
   switch (view.kind) {
     case 'pro':
-      return <ProView me={me} founderSeats={founderSeats} inEditor={view.reason === 'advanced'} reason={view.reason} yearlyFirst={view.yearly} />
+      return <ProView me={me} founderSeats={founderSeats} inEditor={Boolean(view.reason)} reason={view.reason} yearlyFirst={view.yearly} />
     case 'credits':
       return <CreditsView me={me} inEditor={Boolean(view.inEditor)} />
     case 'sign-in':
@@ -158,9 +159,15 @@ function usePurchase(inEditor: boolean) {
   return { busy, error, run }
 }
 
+const REASONS: Record<ProReason, string> = {
+  advanced: 'the advanced editor is part of pro.',
+  silences: 'removing silences in one click is part of pro.',
+  subtitles: 'auto subtitles are part of pro.',
+}
+
 const PRO_POINTS = ['advanced editor, tracks', 'silences gone, 1 click', 'auto subtitles', 'ai cut: ums, retakes', '300 ai minutes / month']
 
-function ProView({ me, founderSeats, inEditor, reason, yearlyFirst = false }: { me: Me | null; founderSeats: number; inEditor: boolean; reason?: 'advanced'; yearlyFirst?: boolean }) {
+function ProView({ me, founderSeats, inEditor, reason, yearlyFirst = false }: { me: Me | null; founderSeats: number; inEditor: boolean; reason?: ProReason; yearlyFirst?: boolean }) {
   const [yearly, setYearly] = useState(yearlyFirst)
   const { email, field } = useEmail(me)
   const { busy, error, run } = usePurchase(inEditor)
@@ -175,7 +182,7 @@ function ProView({ me, founderSeats, inEditor, reason, yearlyFirst = false }: { 
   }
   return (
     <Frame title="snipr pro.">
-      {reason === 'advanced' && <p className="acc-muted">the advanced editor is part of pro. your video stays here.</p>}
+      {reason && <p className="acc-muted">{REASONS[reason]} your video stays here.</p>}
       <ul className="acc-points">
         {PRO_POINTS.map((p) => (
           <li key={p}>{p}</li>

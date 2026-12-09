@@ -124,6 +124,7 @@ export function openSource(file: File, thumbHeight: number, onChange: () => void
         case 'waveform':
           m.peaks = e.peaks
           m.peakRate = e.rate
+          m.peaksDone = e.done
           break
         case 'error':
           if (source.loading) {

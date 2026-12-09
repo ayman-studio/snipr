@@ -39,7 +39,7 @@ export interface ServerStatus {
 
 /** What the account dialog shows. `null`: closed. */
 export type View =
-  | { kind: 'pro'; reason?: 'advanced'; yearly?: boolean }
+  | { kind: 'pro'; reason?: ProReason; yearly?: boolean }
   | { kind: 'credits'; inEditor?: boolean }
   | { kind: 'sign-in'; email?: string; message?: string }
   | { kind: 'check-email'; email: string; devLink?: string }
@@ -94,10 +94,14 @@ export const accountState = (): AccountState => state
 export const openAccount = (view: View): void => set({ view })
 export const closeAccount = (): void => set({ view: null })
 
-/** The advanced editor is Pro. Before the backend exists, it stays open to everyone. */
-export function canUseAdvanced(): boolean {
+/** Pro features (advanced editor, silences, subtitles). Before the backend exists, they stay open to everyone. */
+export function canUsePro(): boolean {
   return !accountEnabled || Boolean(state.me?.pro)
 }
+export const canUseAdvanced = canUsePro
+
+/** The Pro feature someone clicked, so the Pro window can say what it unlocks. */
+export type ProReason = 'advanced' | 'silences' | 'subtitles'
 
 export class ApiError extends Error {
   readonly code: string
