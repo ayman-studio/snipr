@@ -42,6 +42,8 @@ const NAV: [string, string][] = [
 
 interface Props {
   loading: boolean
+  /** Another site is handing a video over ("Edit in Snipr"): what to show while it arrives. */
+  incoming?: string
   error?: string
   onOpen: (file: File) => void
 }
@@ -50,7 +52,8 @@ interface Props {
  * Home page: one headline, one sentence, and the import box right under it. Dropping a video anywhere
  * on the page opens it straight in the editor, with no extra step.
  */
-export function DropScreen({ loading, error, onOpen }: Props) {
+export function DropScreen({ loading: opening, incoming, error, onOpen }: Props) {
+  const loading = opening || !!incoming
   const input = useRef<HTMLInputElement>(null)
 
   return (
@@ -128,7 +131,7 @@ export function DropScreen({ loading, error, onOpen }: Props) {
           {loading ? (
             <>
               <span className="spinner" aria-hidden="true" />
-              <span className="drop-box-title">opening your video…</span>
+              <span className="drop-box-title">{opening ? 'opening your video…' : incoming}</span>
             </>
           ) : (
             <>

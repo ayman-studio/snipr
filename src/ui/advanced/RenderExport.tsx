@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { audioTracks, clipsOn, type Project, projectDuration, videoTracks } from '../../core/project'
 import { clipCovers, clipRect, type Source } from '../../core/sources'
 import { countCut } from '../../core/stats'
-import { download, type ExportJob, exportName, startRender } from '../../media/client'
+import { type ExportJob, exportName, startRender } from '../../media/client'
 import type { RenderRequest } from '../../media/protocol'
 import { CustomExportFields } from '../CustomExportFields'
+import { deliver, exportLabel } from '../deliver'
 import { type CustomExport, customFps, customSize, loadCustom, saveCustom } from '../exportSettings'
 
 interface Props {
@@ -55,6 +56,8 @@ const KIND_KEY = 'snipr:render-kind'
 /** Export of an edit that mixes files or tracks: everything is rendered again into an MP4. */
 export function RenderExport({ project, sources, name, size, fps, onBusyChange, onMessage }: Props) {
   const [progress, setProgress] = useState<number | null>(null)
+  /** Sending the export back to the site it came from ("Edit in Snipr"). */
+  const [saving, setSaving] = useState<number | null>(null)
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<'sequence' | 'custom'>(() => (localStorage.getItem(KIND_KEY) === 'custom' ? 'custom' : 'sequence'))
   const [custom, setCustom] = useState<CustomExport>(loadCustom)
@@ -81,17 +84,31 @@ export function RenderExport({ project, sources, name, size, fps, onBusyChange, 
     try {
       const { blob, extension } = await j.done
       const file = exportName(name, extension)
-      download(blob, file)
+      const said = await deliver(blob, file, (p) => setSaving(p))
       countCut()
-      onMessage(`Downloaded “${file}”.`)
+      onMessage(said)
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       onMessage(/cancel/i.test(msg) ? 'Export canceled.' : `Export failed: ${msg}`)
     } finally {
       job.current = null
       setProgress(null)
+      setSaving(null)
       onBusyChange(false)
     }
+  }
+
+  if (saving !== null) {
+    return (
+      <div className="export is-running">
+        <div className="export-progress" role="progressbar" aria-valuenow={Math.round(saving * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <span className="export-progress-fill" style={{ transform: `scaleX(${saving})` }} />
+          <span className="export-progress-label">
+            {exportLabel().replace('Save', 'Saving')} {Math.round(saving * 100)}%
+          </span>
+        </div>
+      </div>
+    )
   }
 
   if (progress !== null) {
@@ -122,7 +139,7 @@ export function RenderExport({ project, sources, name, size, fps, onBusyChange, 
         disabled={!canEncode || project.clips.length === 0}
         data-tip={canEncode ? `mp4 · ${out.width}×${out.height} · ${out.fps} fps · ${out.quality} quality` : 'this browser can’t render video: try Chrome, Edge or Safari'}
       >
-        Export
+        {exportLabel()}
       </button>
       <button type="button" className="btn btn-primary export-more" aria-label="Export settings" aria-expanded={open} onClick={() => setOpen((o) => !o)} disabled={!canEncode}>
         <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">

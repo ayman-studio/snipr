@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { Clip } from '../core/edit'
 import type { MediaData } from '../core/media'
 import { countCut } from '../core/stats'
-import { download, type ExportJob, exportName, startExport, startRender } from '../media/client'
+import { type ExportJob, exportName, startExport, startRender } from '../media/client'
 import { planCopy, type Range } from '../media/plan'
 import type { ExportMode } from '../media/protocol'
 import { CustomExportFields } from './CustomExportFields'
+import { deliver, exportLabel } from './deliver'
 import { type CustomExport, customFps, customSize, loadCustom, saveCustom } from './exportSettings'
 import { seconds } from './format'
 
@@ -34,6 +35,8 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage }: P
   const [custom, setCustom] = useState<CustomExport>(loadCustom)
   const [open, setOpen] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
+  /** Sending the export back to the site it came from ("Edit in Snipr"). */
+  const [saving, setSaving] = useState<number | null>(null)
   const job = useRef<ExportJob | null>(null)
   const menu = useRef<HTMLDivElement>(null)
 
@@ -58,15 +61,16 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage }: P
     try {
       const { blob, extension } = await j.done
       const name = exportName(file.name, extension)
-      download(blob, name)
+      const said = await deliver(blob, name, (p) => setSaving(p))
       countCut()
-      onMessage(`Downloaded “${name}”.`)
+      onMessage(said)
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       onMessage(/cancel/i.test(msg) ? 'Export canceled.' : `Export failed: ${msg}`)
     } finally {
       job.current = null
       setProgress(null)
+      setSaving(null)
       onBusyChange(false)
     }
   }
@@ -112,6 +116,19 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage }: P
     saveCustom(c)
   }
 
+  if (saving !== null) {
+    return (
+      <div className="export is-running">
+        <div className="export-progress" role="progressbar" aria-valuenow={Math.round(saving * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <span className="export-progress-fill" style={{ transform: `scaleX(${saving})` }} />
+          <span className="export-progress-label">
+            {exportLabel().replace('Save', 'Saving')} {Math.round(saving * 100)}%
+          </span>
+        </div>
+      </div>
+    )
+  }
+
   if (progress !== null) {
     return (
       <div className="export is-running">
@@ -129,7 +146,7 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage }: P
   return (
     <div className="export" ref={menu}>
       <button type="button" className="btn btn-primary export-main" onClick={run} disabled={clips.length === 0}>
-        Export
+        {exportLabel()}
       </button>
       <button
         type="button"

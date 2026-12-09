@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
+import { bridgeState, subscribeBridge, takeBridgeFile } from './core/bridge'
 import { type Clip, makeClip } from './core/edit'
 import { MediaData } from './core/media'
 import { analyze } from './media/client'
@@ -124,6 +125,17 @@ function Screens() {
     })
   }, [])
 
+  // "Edit in Snipr": the video handed over by another site opens like a dropped one.
+  const bridge = useSyncExternalStore(subscribeBridge, bridgeState)
+  useEffect(() => {
+    const take = () => {
+      const file = takeBridgeFile()
+      if (file) open(file)
+    }
+    queueMicrotask(take)
+    return subscribeBridge(take)
+  }, [open])
+
   // In the editors, Ctrl + wheel (and a trackpad pinch) zooms the timeline or the preview, never the
   // whole page. The browser's own zoom stays on Ctrl + and Ctrl −.
   const editing = phase.kind === 'editing'
@@ -220,7 +232,19 @@ function Screens() {
       />
     )
   }
-  return <DropScreen loading={phase.kind === 'loading'} error={phase.kind === 'empty' ? phase.error : undefined} onOpen={open} />
+  const incoming =
+    bridge.kind === 'waiting'
+      ? `receiving the video from ${bridge.app}…${bridge.progress === null ? '' : ` ${Math.round(bridge.progress * 100)}%`}`
+      : undefined
+  const bridgeError = bridge.kind === 'error' ? `${bridge.app} couldn’t send the video: ${bridge.message}` : undefined
+  return (
+    <DropScreen
+      loading={phase.kind === 'loading'}
+      incoming={incoming}
+      error={phase.kind === 'empty' ? (phase.error ?? bridgeError) : undefined}
+      onOpen={open}
+    />
+  )
 }
 
 function isVideoFile(f: File): boolean {
