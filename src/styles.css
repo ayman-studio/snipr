@@ -858,7 +858,7 @@ button {
   top: calc(100% + 8px);
   right: 0;
   z-index: 10;
-  width: min(400px, calc(100vw - 32px));
+  width: min(440px, calc(100vw - 32px));
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -1102,7 +1102,7 @@ button {
 
 .export-pick {
   height: 26px;
-  padding: 0 9px;
+  padding: 0 7px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: none;

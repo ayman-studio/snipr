@@ -61,7 +61,7 @@ function checkCanceled() {
 }
 
 async function render(req: RenderRequest, target: Target) {
-  const fps = Math.min(60, Math.max(1, Math.round(req.fps) || 30))
+  const fps = Math.min(240, Math.max(1, Math.round(req.fps) || 30))
   const total = Math.max(1, Math.ceil(req.duration * fps - 1e-6))
   const files = new Map(req.sources.map((s) => [s.id, s]))
   const inputs = new Map<number, Input>()

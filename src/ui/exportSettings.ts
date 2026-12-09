@@ -13,7 +13,9 @@ export interface CustomExport {
 
 const KEY = 'snipr:export-custom'
 export const SHORT_SIDES = [2160, 1440, 1080, 720, 480]
-export const FRAME_RATES = [60, 50, 30, 25, 24]
+export const FRAME_RATES = [240, 120, 60, 50, 30, 25, 24]
+/** The highest frame rate of an export. */
+export const MAX_FPS = 240
 export const QUALITIES: Quality[] = ['low', 'medium', 'high']
 
 export function loadCustom(): CustomExport {
@@ -37,17 +39,17 @@ export function saveCustom(c: CustomExport): void {
   }
 }
 
-/** The output size: the original scaled so its short side is `short` (never bigger), even numbers. */
+/** The output size: the original scaled so its short side is `short` (up or down), even numbers. */
 export function customSize(c: CustomExport, width: number, height: number): { width: number; height: number } {
   const short = Math.min(width, height)
-  const scale = c.short && c.short < short ? c.short / short : 1
+  const scale = c.short ? c.short / short : 1
   const even = (n: number) => Math.max(2, Math.round((n * scale) / 2) * 2)
   return { width: even(width), height: even(height) }
 }
 
 export function customFps(c: CustomExport, fps: number): number {
-  return c.fps ?? Math.min(60, Math.max(1, Math.round(fps || 30)))
+  return c.fps ?? Math.min(MAX_FPS, Math.max(1, Math.round(fps || 30)))
 }
 
 /** "1080p" for a 1920×1080 or a 1080×1920 video. */
-export const shortName = (short: number) => (short === 2160 ? '4K' : `${short}p`)
+export const shortName = (short: number) => (short === 2160 ? '4K' : short === 1440 ? '2K' : `${short}p`)

@@ -107,6 +107,18 @@ function Screens() {
     })
   }, [])
 
+  // In the editors, Ctrl + wheel (and a trackpad pinch) zooms the timeline or the preview, never the
+  // whole page. The browser's own zoom stays on Ctrl + and Ctrl −.
+  const editing = phase.kind === 'editing'
+  useEffect(() => {
+    if (!editing) return
+    const wheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) e.preventDefault()
+    }
+    window.addEventListener('wheel', wheel, { passive: false })
+    return () => window.removeEventListener('wheel', wheel)
+  }, [editing])
+
   // A video can be dropped anywhere on the page, at any time.
   useEffect(() => {
     const over = (e: DragEvent) => {

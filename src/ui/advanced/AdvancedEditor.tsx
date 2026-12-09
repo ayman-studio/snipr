@@ -3,7 +3,7 @@
 // properties on the right, a large timeline below).
 // It has its own project model (core/project.ts) and its own player; the simple editor is untouched.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { type Clip, makeClip } from '../../core/edit'
 import type { MediaData } from '../../core/media'
 import {
@@ -110,7 +110,7 @@ function sequenceOf(sources: readonly Source[]): { width: number; height: number
   const first = sources.find((s) => !s.loading && !s.error && s.kind === 'video' && s.media.info.video)
   const v = first?.media.info.video ?? sources.find((s) => s.kind === 'image' && s.media.info.video)?.media.info.video
   if (!v) return { width: 1920, height: 1080, fps: 30 }
-  return { width: v.width, height: v.height, fps: first ? Math.min(60, Math.max(1, Math.round(v.frameRate || 30))) : 30 }
+  return { width: v.width, height: v.height, fps: first ? Math.min(240, Math.max(1, Math.round(v.frameRate || 30))) : 30 }
 }
 
 export function AdvancedEditor({ initial, extra, onSimple }: Props) {
@@ -141,6 +141,7 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
   const [fitScale, setFitScale] = useState(1)
   const previewHost = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
+  const zoomAnchor = useRef<{ fx: number; fy: number; x: number; y: number } | null>(null)
   const frameEl = useRef<HTMLDivElement>(null)
   const screen = useRef<HTMLDivElement>(null)
   const timeEl = useRef<HTMLSpanElement>(null)
@@ -255,13 +256,43 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
     return () => ro.disconnect()
   }, [view, seq.width])
 
-  // A new zoom shows the middle of the picture.
+  // A zoom from the menu shows the middle of the picture; Ctrl + wheel keeps the point under the pointer.
+  useLayoutEffect(() => {
+    const el = stage.current
+    const fr = frameEl.current
+    if (!el || !fr || view === 'fit') return
+    const a = zoomAnchor.current
+    zoomAnchor.current = null
+    if (!a) {
+      el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2
+      el.scrollTop = (el.scrollHeight - el.clientHeight) / 2
+      return
+    }
+    const r = fr.getBoundingClientRect()
+    el.scrollLeft += r.left + a.fx * r.width - a.x
+    el.scrollTop += r.top + a.fy * r.height - a.y
+  }, [view])
+
+  // Ctrl + wheel (or a pinch) over the preview zooms it, from "Fit" up to 800%.
   useEffect(() => {
     const el = stage.current
-    if (!el || view === 'fit') return
-    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2
-    el.scrollTop = (el.scrollHeight - el.clientHeight) / 2
-  }, [view])
+    if (!el) return
+    const wheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return
+      e.preventDefault()
+      const fr = frameEl.current
+      if (!fr) return
+      const r = fr.getBoundingClientRect()
+      const now = r.width / seq.width
+      const fit = view === 'fit' ? now : fitScale
+      const next = now * Math.exp(-e.deltaY * 0.004)
+      zoomAnchor.current = { fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height, x: e.clientX, y: e.clientY }
+      if (next <= fit * 1.01) setView('fit')
+      else setView(Math.min(8, next))
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [view, fitScale, seq.width])
 
   // Files dropped together with the first one; and cleanup of the files this editor opened.
   useEffect(() => {
