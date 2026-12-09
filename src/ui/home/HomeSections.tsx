@@ -393,8 +393,13 @@ export default function HomeSections({ onPick }: Props) {
           <p className="hs-eyebrow">faq</p>
           <h2 className="hs-title">questions.</h2>
           <div className="hs-faq">
-            {FAQ.map((item, i) => (
-              <FaqItem key={item.q} icon={item.icon} question={item.q} answer={item.a} startOpen={i === 0} />
+            {/* Two independent columns: opening a question never stretches the one beside it. */}
+            {[FAQ.slice(0, 3), FAQ.slice(3)].map((column, c) => (
+              <div key={c} className="hs-faq-col">
+                {column.map((item, i) => (
+                  <FaqItem key={item.q} icon={item.icon} question={item.q} answer={item.a} startOpen={c === 0 && i === 0} />
+                ))}
+              </div>
             ))}
           </div>
           <p className="hs-tiny">

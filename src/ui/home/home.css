@@ -727,8 +727,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   column-gap: 40px;
-  border-bottom: 1px solid var(--line);
   background: var(--bg);
+}
+
+.hs-faq-col {
+  border-bottom: 1px solid var(--line);
 }
 
 .hs-faq-item {
@@ -1039,6 +1042,10 @@
   .hs-stats,
   .hs-faq {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hs-faq-col:first-child {
+    border-bottom: 0;
   }
 
   .hs-stats div {
