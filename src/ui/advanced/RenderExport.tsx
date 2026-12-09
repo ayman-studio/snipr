@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { audioTracks, clipsOn, type Project, projectDuration, videoTracks } from '../../core/project'
-import type { Source } from '../../core/sources'
+import { clipCovers, clipRect, type Source } from '../../core/sources'
 import { countCut } from '../../core/stats'
 import { download, type ExportJob, exportName, startRender } from '../../media/client'
 import type { RenderRequest } from '../../media/protocol'
@@ -21,10 +21,16 @@ const canEncode = typeof VideoEncoder !== 'undefined'
 
 /** Builds what the render worker needs: only what is seen and heard, the top video track first. */
 function renderRequest(p: Project, sources: readonly Source[], size: { width: number; height: number }, fps: number, quality: RenderRequest['quality']): Omit<RenderRequest, 'type'> {
+  const byId = new Map(sources.map((s) => [s.id, s]))
   const video: RenderRequest['video'] = []
   videoTracks(p).forEach((t, layer) => {
     if (t.off) return
-    for (const c of clipsOn(p, t.id)) video.push({ source: c.source, at: c.at, in: c.in, out: c.out, layer })
+    for (const c of clipsOn(p, t.id)) {
+      const src = byId.get(c.source)
+      const r = clipRect(c, src, size.width, size.height)
+      const rect = { x: r.x / size.width, y: r.y / size.height, w: r.w / size.width, h: r.h / size.height }
+      video.push({ source: c.source, at: c.at, in: c.in, out: c.out, layer, rect, covers: clipCovers(c, src, size.width, size.height) })
+    }
   })
   const audio: RenderRequest['audio'] = []
   for (const t of audioTracks(p)) {

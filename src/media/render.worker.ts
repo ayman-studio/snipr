@@ -148,10 +148,13 @@ async function pickVideo(w: number, h: number, fps: number): Promise<{ codec: Vi
 type InputOf = (id: number) => Input
 type Files = Map<number, RenderRequest['sources'][number]>
 
-/** Draws the topmost picture at each frame. */
+/**
+ * Draws the pictures of each frame: the visible clips under it, from the bottom one up, each at its
+ * place and size, stopping (from the top) at the first one that fills the whole frame.
+ */
 class Pictures {
-  /** For each output frame, the index of the clip on top, or -1 for black. */
-  private top: Int32Array
+  /** For each output frame, the clips drawn, the front one first. */
+  private plan: number[][]
   private iters = new Map<number, AsyncGenerator<WrappedCanvas | null>>()
   private remaining: Int32Array
   private images = new Map<number, ImageBitmap>()
@@ -169,49 +172,63 @@ class Pictures {
     this.height = height
     this.input = input
     this.files = files
-    this.top = new Int32Array(total).fill(-1)
-    const layers = new Int32Array(total).fill(1 << 30)
-    req.video.forEach((c, ci) => {
-      const from = Math.max(0, Math.ceil(c.at * fps - 1e-6))
-      const to = Math.min(total, Math.ceil((c.at + c.out - c.in) * fps - 1e-6))
-      for (let i = from; i < to; i++) {
-        if (c.layer < layers[i]) {
-          layers[i] = c.layer
-          this.top[i] = ci
-        }
-      }
-    })
+    const spans = req.video.map((c) => [Math.max(0, Math.ceil(c.at * fps - 1e-6)), Math.min(total, Math.ceil((c.at + c.out - c.in) * fps - 1e-6))])
+    const order = req.video.map((_, ci) => ci).sort((a, b) => req.video[a].layer - req.video[b].layer)
+    this.plan = []
     this.remaining = new Int32Array(req.video.length)
-    for (const ci of this.top) if (ci >= 0) this.remaining[ci]++
+    for (let i = 0; i < total; i++) {
+      const here: number[] = []
+      for (const ci of order) {
+        if (i < spans[ci][0] || i >= spans[ci][1]) continue
+        here.push(ci)
+        this.remaining[ci]++
+        if (req.video[ci].covers !== false) break
+      }
+      this.plan.push(here)
+    }
+  }
+
+  /** Where clip `ci` goes on the output canvas, in pixels. */
+  private rect(ci: number): { x: number; y: number; w: number; h: number } | null {
+    const r = this.req.video[ci].rect
+    return r ? { x: r.x * this.width, y: r.y * this.height, w: r.w * this.width, h: r.h * this.height } : null
   }
 
   async draw(i: number, ctx: OffscreenCanvasRenderingContext2D): Promise<void> {
-    const ci = this.top[i]
-    if (ci < 0) return
-    const clip = this.req.video[ci]
-    const file = this.files.get(clip.source)!
-    if (file.kind === 'image') {
-      let bmp = this.images.get(clip.source)
-      if (!bmp) {
-        bmp = await createImageBitmap(file.file)
-        this.images.set(clip.source, bmp)
+    const here = this.plan[i]
+    for (let k = here.length - 1; k >= 0; k--) {
+      const ci = here[k]
+      const clip = this.req.video[ci]
+      const file = this.files.get(clip.source)!
+      const r = this.rect(ci)
+      if (file.kind === 'image') {
+        let bmp = this.images.get(clip.source)
+        if (!bmp) {
+          bmp = await createImageBitmap(file.file)
+          this.images.set(clip.source, bmp)
+        }
+        if (r) ctx.drawImage(bmp, r.x, r.y, r.w, r.h)
+        else {
+          const s = Math.min(this.width / bmp.width, this.height / bmp.height)
+          const w = bmp.width * s
+          const h = bmp.height * s
+          ctx.drawImage(bmp, (this.width - w) / 2, (this.height - h) / 2, w, h)
+        }
+        continue
       }
-      const s = Math.min(this.width / bmp.width, this.height / bmp.height)
-      const w = bmp.width * s
-      const h = bmp.height * s
-      ctx.drawImage(bmp, (this.width - w) / 2, (this.height - h) / 2, w, h)
-      return
+      const it = await this.iterator(ci)
+      const res = await it.next()
+      if (--this.remaining[ci] === 0) {
+        this.iters.delete(ci)
+        void it.return(undefined)
+      }
+      if (res.done || !res.value) continue
+      if (r) ctx.drawImage(res.value.canvas, r.x, r.y, r.w, r.h)
+      else ctx.drawImage(res.value.canvas, 0, 0, this.width, this.height)
     }
-    const it = await this.iterator(ci)
-    const r = await it.next()
-    if (--this.remaining[ci] === 0) {
-      this.iters.delete(ci)
-      void it.return(undefined)
-    }
-    if (!r.done && r.value) ctx.drawImage(r.value.canvas, 0, 0, this.width, this.height)
   }
 
-  /** Decodes a clip's frames at exactly the times where it is on top, in order. */
+  /** Decodes a clip's frames at exactly the times where it is drawn, in order, at the size it is drawn. */
   private async iterator(ci: number) {
     let it = this.iters.get(ci)
     if (it) return it
@@ -219,10 +236,20 @@ class Pictures {
     const track = await this.input(clip.source).getPrimaryVideoTrack()
     if (!track || !(await track.canDecode())) throw new Error(`This browser can’t decode “${this.files.get(clip.source)!.file.name}”.`)
     const times: number[] = []
-    this.top.forEach((c, i) => {
-      if (c === ci) times.push(Math.min(clip.out - 1e-4, clip.in + (i / this.fps - clip.at)))
+    this.plan.forEach((here, i) => {
+      if (here.includes(ci)) times.push(Math.min(clip.out - 1e-4, clip.in + (i / this.fps - clip.at)))
     })
-    const sink = new CanvasSink(track, { width: this.width, height: this.height, fit: 'contain', poolSize: 2 })
+    const r = this.rect(ci)
+    let sink: CanvasSink
+    if (r) {
+      // Decoded at the size it is drawn, but never larger than twice the frame.
+      const cap = Math.min(1, (2 * Math.max(this.width, this.height)) / Math.max(r.w, r.h))
+      const width = Math.max(2, Math.round(r.w * cap))
+      const height = Math.max(2, Math.round(r.h * cap))
+      sink = new CanvasSink(track, { width, height, fit: 'fill', poolSize: 2 })
+    } else {
+      sink = new CanvasSink(track, { width: this.width, height: this.height, fit: 'contain', poolSize: 2 })
+    }
     it = sink.canvasesAtTimestamps(times)
     this.iters.set(ci, it)
     return it

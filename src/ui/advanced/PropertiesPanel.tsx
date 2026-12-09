@@ -1,3 +1,4 @@
+import { IDENTITY, isIdentity, MAX_SCALE, MIN_SCALE, type Transform } from '../../core/frame'
 import { clipLen, type PClip, type Project, trackName, trackOf } from '../../core/project'
 import type { Source } from '../../core/sources'
 import { fileSize, resolutionName, timecodeFrames } from '../format'
@@ -10,12 +11,14 @@ interface Props {
   fps: number
   size: { width: number; height: number }
   onVolume: (ids: ReadonlySet<number>, volume: number, final: boolean) => void
+  /** Moves or resizes a picture in the frame (live while `final` is false). */
+  onTransform: (id: number, fit: Transform, final: boolean) => void
   onUnlink: (ids: ReadonlySet<number>) => void
   onDelete: () => void
 }
 
 /** What is selected on the timeline, and the few settings it has. */
-export function PropertiesPanel({ project, sources, selection, fps, size, onVolume, onUnlink, onDelete }: Props) {
+export function PropertiesPanel({ project, sources, selection, fps, size, onVolume, onTransform, onUnlink, onDelete }: Props) {
   const clips = project.clips.filter((c) => selection.has(c.id))
   const tc = (t: number) => timecodeFrames(t, fps)
 
@@ -24,8 +27,8 @@ export function PropertiesPanel({ project, sources, selection, fps, size, onVolu
       <section className="adv-panel adv-props" aria-label="Properties">
         <div className="adv-empty">
           <EmptyIcon />
-          <strong>It’s empty here</strong>
-          <span>Click a clip on the timeline to see its properties.</span>
+          <strong>No clip selected</strong>
+          <span>Click a clip on the timeline or in the preview to edit it.</span>
         </div>
         <dl className="adv-facts is-sequence">
           <div>
@@ -53,6 +56,8 @@ export function PropertiesPanel({ project, sources, selection, fps, size, onVolu
   const volume = audio.length ? audio.reduce((s, c) => s + c.volume, 0) / audio.length : 1
   const audioIds = new Set(audio.map((c) => c.id))
   const info = one?.media.info
+  const pictures = clips.filter((c) => trackOf(project, c.track)?.kind === 'video')
+  const picture = pictures.length === 1 ? pictures[0] : null
 
   return (
     <section className="adv-panel adv-props" aria-label="Properties">
@@ -108,6 +113,8 @@ export function PropertiesPanel({ project, sources, selection, fps, size, onVolu
           )}
         </dl>
 
+        {picture && <FrameFields key={picture.id} clip={picture} size={size} onChange={onTransform} />}
+
         {audio.length > 0 && (
           <label className="adv-volume">
             <span>
@@ -138,5 +145,58 @@ export function PropertiesPanel({ project, sources, selection, fps, size, onVolu
         </div>
       </div>
     </section>
+  )
+}
+
+/** Position and size of a picture in the frame: x and y in pixels from the centre, scale in % of the fitted size. */
+function FrameFields({ clip, size, onChange }: { clip: PClip; size: { width: number; height: number }; onChange: Props['onTransform'] }) {
+  const fit = clip.fit ?? IDENTITY
+  const set = (patch: Partial<Transform>, final: boolean) => onChange(clip.id, { ...fit, ...patch }, final)
+  const num = (value: string, fallback: number) => {
+    const n = Number(value)
+    return Number.isFinite(n) ? n : fallback
+  }
+  const scale = Math.round(fit.scale * 100)
+  return (
+    <div className="adv-frame-fields">
+      <div className="adv-frame-head">
+        <span>position &amp; size</span>
+        <button type="button" className="btn btn-small btn-quiet" onClick={() => onChange(clip.id, IDENTITY, true)} disabled={isIdentity(clip.fit)} data-tip="fit the frame, centred">
+          Reset
+        </button>
+      </div>
+      <div className="adv-frame-xy">
+        <label>
+          <span>x</span>
+          <input type="number" step={1} value={Math.round(fit.x * size.width)} onChange={(e) => set({ x: num(e.target.value, 0) / size.width }, true)} />
+        </label>
+        <label>
+          <span>y</span>
+          <input type="number" step={1} value={Math.round(fit.y * size.height)} onChange={(e) => set({ y: num(e.target.value, 0) / size.height }, true)} />
+        </label>
+        <label>
+          <span>%</span>
+          <input
+            type="number"
+            step={1}
+            min={MIN_SCALE * 100}
+            max={MAX_SCALE * 100}
+            value={scale}
+            onChange={(e) => set({ scale: Math.min(MAX_SCALE, Math.max(MIN_SCALE, num(e.target.value, 100) / 100)) }, true)}
+          />
+        </label>
+      </div>
+      <input
+        type="range"
+        min={5}
+        max={400}
+        step={1}
+        value={Math.min(400, scale)}
+        aria-label="Scale"
+        onChange={(e) => set({ scale: Number(e.target.value) / 100 }, false)}
+        onPointerUp={(e) => set({ scale: Number((e.target as HTMLInputElement).value) / 100 }, true)}
+        onKeyUp={(e) => set({ scale: Number((e.target as HTMLInputElement).value) / 100 }, true)}
+      />
+    </div>
   )
 }

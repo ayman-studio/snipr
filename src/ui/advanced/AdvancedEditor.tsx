@@ -19,6 +19,7 @@ import {
   removeClips,
   rippleRemove,
   rippleTrimTo,
+  setTransform,
   setVolume,
   splitAt,
   STILL_LEN,
@@ -26,6 +27,7 @@ import {
   clipsOn,
   clipAt,
 } from '../../core/project'
+import type { Transform } from '../../core/frame'
 import { ProjectPlayer } from '../../core/projectPlayer'
 import { ProjectStore } from '../../core/projectStore'
 import { adoptSource, disposeSource, kindOfFile, openSource, shapeOf, type Source } from '../../core/sources'
@@ -65,6 +67,8 @@ import { PropertiesPanel } from './PropertiesPanel'
 import { RenderExport } from './RenderExport'
 import { type ActionId, comboOf, keymap, withKey } from './keymap'
 import { Shortcuts } from './Shortcuts'
+import { TransformBox } from './TransformBox'
+import { type ViewZoom, ViewZoomMenu } from './ViewZoom'
 import { layoutRows, type Row } from './trackLayout'
 
 export interface SimpleHandoff {
@@ -133,7 +137,11 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
   const [exporting, setExporting] = useState(false)
   const [name, setName] = useState(() => initial.file.name.replace(/\.[^.]+$/, '') || 'untitled')
   const [timelineH, setTimelineH] = useState(() => Math.round(Math.max(260, Math.min(420, window.innerHeight * 0.4))))
+  const [view, setView] = useState<ViewZoom>('fit')
+  const [fitScale, setFitScale] = useState(1)
   const previewHost = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const frameEl = useRef<HTMLDivElement>(null)
   const screen = useRef<HTMLDivElement>(null)
   const timeEl = useRef<HTMLSpanElement>(null)
   const timeline = useRef<ProjectTimelineHandle>(null)
@@ -141,6 +149,7 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
   const queue = useRef<Source[]>([])
   const handedBack = useRef<number | null>(null)
   const volumeBefore = useRef<ReturnType<ProjectStore['beginGesture']> | null>(null)
+  const fitBefore = useRef<ReturnType<ProjectStore['beginGesture']> | null>(null)
 
   const seq = sequenceOf(state.sources)
   const { fps } = seq
@@ -233,6 +242,26 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
       player.destroy()
     }
   }, [store, player, say])
+
+  useEffect(() => player.setFrame(seq.width, seq.height), [player, seq.width, seq.height])
+
+  // The zoom "Fit" gives, shown on the zoom menu: the frame's width on screen against the edit's.
+  useEffect(() => {
+    if (view !== 'fit') return
+    const el = frameEl.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setFitScale(el.getBoundingClientRect().width / seq.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [view, seq.width])
+
+  // A new zoom shows the middle of the picture.
+  useEffect(() => {
+    const el = stage.current
+    if (!el || view === 'fit') return
+    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2
+    el.scrollTop = (el.scrollHeight - el.clientHeight) / 2
+  }, [view])
 
   // Files dropped together with the first one; and cleanup of the files this editor opened.
   useEffect(() => {
@@ -387,6 +416,18 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
     [store],
   )
 
+  const onTransform = useCallback(
+    (id: number, fit: Transform, final: boolean) => {
+      if (!fitBefore.current) fitBefore.current = store.beginGesture()
+      store.preview(setTransform(fitBefore.current, new Set([id]), fit))
+      if (final) {
+        store.endGesture(fitBefore.current)
+        fitBefore.current = null
+      }
+    },
+    [store],
+  )
+
   /** When the edit is cuts of one video (picture and sound together), it can go back to the simple editor and export without re-encoding. */
   const simpleCuts = (() => {
     const cuts = asSimpleCuts(state.project)
@@ -518,8 +559,11 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
         <AssetsPanel sources={state.sources} used={used} filter={tab === 'audio' ? 'audio' : 'all'} onImport={importFiles} onAdd={(s) => placeAt(s, player.time, null)} onRemove={removeSource} />
 
         <section className="adv-panel adv-viewer" aria-label="Viewer" ref={screen}>
-          <div className="adv-stage">
-            <div className="adv-screen" ref={previewHost} style={{ aspectRatio: `${seq.width} / ${seq.height}`, width: `min(100cqw, calc(100cqh * ${ratio}))` }} onClick={() => player.toggle()} />
+          <div className={view === 'fit' ? 'adv-stage' : 'adv-stage is-zoomed'} ref={stage}>
+            <div className="adv-frame" ref={frameEl} style={{ aspectRatio: `${seq.width} / ${seq.height}`, width: view === 'fit' ? `min(100cqw, calc(100cqh * ${ratio}))` : `${Math.round(seq.width * view)}px` }}>
+              <div className="adv-screen" ref={previewHost} />
+              <TransformBox store={store} player={player} size={seq} />
+            </div>
           </div>
           <div className="adv-transport">
             <span className="adv-time" ref={timeEl} aria-live="off" />
@@ -536,7 +580,7 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
               {shuttle !== 0 && shuttle !== 1 && <span className="shuttle">{shuttle < 0 ? `−${-shuttle}×` : `${shuttle}×`}</span>}
             </div>
             <div className="adv-transport-end">
-              <span className="adv-fit">Fit</span>
+              <ViewZoomMenu value={view} fitScale={fitScale} onChange={setView} />
               <button
                 type="button"
                 className="btn btn-icon btn-quiet"
@@ -557,6 +601,7 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
           fps={fps}
           size={seq}
           onVolume={onVolume}
+          onTransform={onTransform}
           onUnlink={(ids) => store.commit(unlink(store.project, ids))}
           onDelete={() => remove()}
         />

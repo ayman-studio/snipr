@@ -53,7 +53,18 @@ export interface RenderRequest {
   type: 'render'
   sources: { id: number; file: File; kind: 'video' | 'audio' | 'image' }[]
   /** Clips already filtered to what is seen and heard: visible video tracks and audible audio tracks. */
-  video: { source: number; at: number; in: number; out: number; layer: number }[]
+  video: {
+    source: number
+    at: number
+    in: number
+    out: number
+    /** 0 = the top track. */
+    layer: number
+    /** Where the picture goes, in fractions of the frame. None = fits the frame, centred. */
+    rect?: { x: number; y: number; w: number; h: number }
+    /** Whether it hides the whole frame (layers under it aren't drawn). Default: yes. */
+    covers?: boolean
+  }[]
   audio: { source: number; at: number; in: number; out: number; volume: number }[]
   duration: number
   width: number

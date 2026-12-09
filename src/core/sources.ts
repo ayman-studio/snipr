@@ -4,7 +4,8 @@
 import { analyze } from '../media/client'
 import type { MediaInfo } from '../media/protocol'
 import { MediaData } from './media'
-import type { SourceShape } from './project'
+import { covers, placeRect, type Rect } from './frame'
+import type { PClip, SourceShape } from './project'
 
 export type SourceKind = 'video' | 'audio' | 'image'
 
@@ -30,6 +31,24 @@ export function shapeOf(s: Source): SourceShape {
     hasAudio: s.kind !== 'image' && info.audio !== null,
     still: s.kind === 'image',
   }
+}
+
+/** The size of the picture as it is shown (rotation applied), or null for a sound. */
+export function pictureSize(s: Source): { width: number; height: number } | null {
+  const v = s.kind === 'audio' ? null : s.media.info.video
+  return v && v.width > 0 && v.height > 0 ? { width: v.width, height: v.height } : null
+}
+
+/** Where a video clip's picture sits in a frame of W×H pixels (the whole frame when its size isn't known yet). */
+export function clipRect(c: PClip, src: Source | undefined, W: number, H: number): Rect {
+  const size = src ? pictureSize(src) : null
+  return placeRect(c.fit, size?.width ?? W, size?.height ?? H, W, H)
+}
+
+/** Whether a video clip hides the whole frame. Images never do: they may be see-through. */
+export function clipCovers(c: PClip, src: Source | undefined, W: number, H: number): boolean {
+  if (src?.kind === 'image') return false
+  return covers(clipRect(c, src, W, H), W, H)
 }
 
 export function kindOfFile(f: File): SourceKind | null {

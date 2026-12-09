@@ -386,30 +386,122 @@
 
 .adv-stage {
   display: grid;
-  place-items: center;
   min-height: 0;
   padding: 14px 14px 6px;
   container-type: size;
+  overflow: hidden;
+}
+
+/* Zoomed in past the panel: it scrolls. The frame's auto margins centre it when it fits and keep its
+   start reachable when it doesn't. */
+.adv-stage.is-zoomed {
+  overflow: auto;
+}
+
+.adv-frame {
+  position: relative;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.is-zoomed > .adv-frame {
+  max-width: none;
+  max-height: none;
 }
 
 .adv-screen {
-  position: relative;
-  max-width: 100%;
-  max-height: 100%;
-  background: #000;
-  border: 1px solid #161616;
-  cursor: pointer;
-}
-
-.adv-screen .player img {
   position: absolute;
   inset: 0;
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 0 0 1px #161616;
+}
+
+/* Each picture is placed by the player (left, top, width, height): it keeps its own shape. */
+.adv-screen .player video,
+.adv-screen .player img {
+  position: absolute;
+  inset: auto;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: fill;
   opacity: 0;
 }
 
+/* Picture selection, move and resize. The box may go past the frame. */
+.adv-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  touch-action: none;
+}
+
+.adv-box {
+  position: absolute;
+  outline: 1px solid var(--accent);
+  cursor: move;
+}
+
+.adv-box[hidden],
+.adv-guide[hidden] {
+  display: none;
+}
+
+.adv-handle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  background: #fff;
+}
+
+.adv-handle.is-nw {
+  left: 0;
+  top: 0;
+  cursor: nwse-resize;
+}
+
+.adv-handle.is-ne {
+  right: 0;
+  top: 0;
+  cursor: nesw-resize;
+}
+
+.adv-handle.is-sw {
+  left: 0;
+  bottom: 0;
+  cursor: nesw-resize;
+}
+
+.adv-handle.is-se {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+
+.adv-guide {
+  position: absolute;
+  pointer-events: none;
+  background: var(--accent);
+  opacity: 0.7;
+}
+
+.adv-guide.is-v {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.adv-guide.is-h {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
+.adv-screen .player video.is-active,
 .adv-screen .player img.is-active {
   opacity: 1;
 }
@@ -469,9 +561,81 @@
   gap: 6px;
 }
 
-.adv-fit {
-  color: var(--subtle);
-  font: 500 11.5px var(--mono);
+.view-zoom {
+  position: relative;
+}
+
+.view-zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px 0 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font: 500 12px var(--mono);
+  cursor: pointer;
+}
+
+.view-zoom-btn:hover,
+.view-zoom-btn.is-open {
+  border-color: var(--line);
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.view-zoom-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  display: grid;
+  min-width: 132px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+}
+
+.view-zoom-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: 500 12.5px var(--mono);
+  text-align: left;
+  cursor: pointer;
+}
+
+.view-zoom-menu button:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.view-zoom-menu button.is-on {
+  color: var(--text);
+}
+
+.view-zoom-menu button.is-on::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.view-zoom-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
 }
 
 .shuttle {
@@ -571,6 +735,59 @@
 .adv-volume b {
   color: var(--text);
   font-weight: 500;
+}
+
+.adv-frame-fields {
+  display: grid;
+  gap: 8px;
+  color: var(--subtle);
+  font: 500 11px var(--mono);
+}
+
+.adv-frame-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+}
+
+.adv-frame-xy {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.adv-frame-xy label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #000;
+}
+
+.adv-frame-xy label:focus-within {
+  border-color: var(--line-strong);
+}
+
+.adv-frame-xy input {
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: 500 12px var(--mono);
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.adv-frame-xy input::-webkit-inner-spin-button,
+.adv-frame-xy input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 
 .adv input[type='range'] {
@@ -961,7 +1178,7 @@
 @media (max-width: 640px) {
   .adv-zoom,
   .adv-keys,
-  .adv-fit {
+  .view-zoom {
     display: none;
   }
 

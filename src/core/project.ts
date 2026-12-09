@@ -3,6 +3,8 @@
 // overlap: placing a clip over others overwrites them, like editing software does.
 // Pure functions only, no DOM, no React.
 
+import { isIdentity, type Transform } from './frame'
+
 export type TrackKind = 'video' | 'audio'
 
 export interface Track {
@@ -27,6 +29,8 @@ export interface PClip {
   link: number | null
   /** Sound level, 0 to 1 (audio clips). */
   volume: number
+  /** Where the picture sits in the frame (video clips). None = fits the frame, centred. */
+  fit?: Transform
 }
 
 export interface Marker {
@@ -397,6 +401,11 @@ export function setVolume(p: Project, ids: ReadonlySet<number>, volume: number):
   return { ...p, clips: p.clips.map((c) => (ids.has(c.id) ? { ...c, volume } : c)) }
 }
 
+export function setTransform(p: Project, ids: ReadonlySet<number>, fit: Transform): Project {
+  const value = isIdentity(fit) ? undefined : fit
+  return { ...p, clips: p.clips.map((c) => (ids.has(c.id) ? { ...c, fit: value } : c)) }
+}
+
 export function setTrack(p: Project, trackId: number, patch: Partial<Pick<Track, 'off' | 'locked'>>): Project {
   return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? { ...t, ...patch } : t)) }
 }
@@ -419,6 +428,22 @@ export function topVideoAt(p: Project, t: number): PClip | undefined {
     if (c) return c
   }
   return undefined
+}
+
+/**
+ * The video clips seen at `t`, from the top one down, stopping at the first one that hides the whole
+ * frame (`covers`): what lies under it is not drawn.
+ */
+export function videoLayersAt(p: Project, t: number, covers: (c: PClip) => boolean): PClip[] {
+  const out: PClip[] = []
+  for (const tr of videoTracks(p)) {
+    if (tr.off) continue
+    const c = clipAt(p, tr.id, t)
+    if (!c) continue
+    out.push(c)
+    if (covers(c)) break
+  }
+  return out
 }
 
 /** The audio clips heard at `t`. */
@@ -448,7 +473,7 @@ export function asSimpleCuts(p: Project): { source: number; ranges: [number, num
   let t = 0
   for (let i = 0; i < vs.length; i++) {
     const v = vs[i]
-    if (v.source !== source || Math.abs(v.at - t) > 1e-3) return null
+    if (v.source !== source || Math.abs(v.at - t) > 1e-3 || !isIdentity(v.fit)) return null
     if (as.length) {
       const a = as[i]
       if (!a || a.link !== v.id || Math.abs(a.at - v.at) > 1e-3 || Math.abs(a.in - v.in) > 1e-3 || Math.abs(a.out - v.out) > 1e-3 || a.volume !== 1) return null

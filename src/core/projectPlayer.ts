@@ -3,16 +3,17 @@
 // Same idea as the simple player: the browser's own <video> and <audio> elements decode in hardware and
 // stream from disk. Here there can be several files and several tracks, so each clip that must be seen
 // or heard right now gets its own element (a "voice"), driven by one master clock:
-//   - the picture is the topmost visible video clip under the playhead (gaps show black);
+//   - the picture is made of the visible video clips under the playhead, stacked by track (the top
+//     track in front), each at its place and size in the frame; under a clip that fills the whole
+//     frame nothing more is shown (gaps show black);
 //   - every audible audio clip under the playhead plays at the same time, at its own volume;
 //   - the clips that start in the next moment are loaded ahead, paused on their first frame, so a cut
 //     from one file to another doesn't stall.
 // Elements are kept in a small pool per file, so cutting back and forth doesn't open new decoders.
-// Compositing several pictures at once (picture in picture, transitions) will need a WebCodecs + WebGL
-// renderer; this class is where it will plug in.
+// Effects and transitions will need a WebCodecs + WebGL renderer; this class is where it will plug in.
 
-import { audioAt, type PClip, type Project, projectDuration, topVideoAt, trackOf } from './project'
-import type { Source } from './sources'
+import { audioAt, type PClip, type Project, projectDuration, trackOf, videoLayersAt } from './project'
+import { clipCovers, clipRect, type Source } from './sources'
 
 type Role = 'v' | 'a' | 'i'
 
@@ -45,6 +46,9 @@ export class ProjectPlayer {
   private idle: Voice[] = []
   private _muted = false
   private listeners = new Set<() => void>()
+  /** Size of the frame (the sequence), in pixels. */
+  private frameW = 1920
+  private frameH = 1080
   onError: ((sourceName: string) => void) | null = null
 
   constructor(project: Project, sources: readonly Source[]) {
@@ -93,6 +97,19 @@ export class ProjectPlayer {
       this._time = Math.min(this._time, Math.max(0, this.duration))
       this.update(this._time, false)
     }
+  }
+
+  /** The size of the frame the pictures are placed in. */
+  setFrame(width: number, height: number): void {
+    if (width === this.frameW && height === this.frameH) return
+    this.frameW = width
+    this.frameH = height
+    if (!this.playing) this.update(this._time, false)
+  }
+
+  /** The video clips seen at `t`, the front one first. */
+  layersAt(t: number): PClip[] {
+    return videoLayersAt(this.project, t, (c) => clipCovers(c, this.sources.get(c.source), this.frameW, this.frameH))
   }
 
   play(): void {
@@ -180,10 +197,11 @@ export class ProjectPlayer {
 
   private loop = (now: number) => {
     if (!this.playing) return
-    // While the picture is still loading (a cut to another file, a slow disk), the clock waits for it.
-    const top = topVideoAt(this.project, this._time)
-    const topVoice = top && this.voices.get(`${roleFor(this.sources.get(top.source))}:${top.id}`)
-    const stalled = topVoice && topVoice.el instanceof HTMLMediaElement && (topVoice.el.readyState < 3 || topVoice.el.seeking)
+    // While a picture is still loading (a cut to another file, a slow disk), the clock waits for it.
+    const stalled = this.layersAt(this._time).some((c) => {
+      const v = this.voices.get(`${roleFor(this.sources.get(c.source))}:${c.id}`)
+      return v && v.el instanceof HTMLMediaElement && (v.el.readyState < 3 || v.el.seeking)
+    })
     if (stalled) {
       this.clockTime = this._time
       this.clockNow = now
@@ -229,17 +247,17 @@ export class ProjectPlayer {
   /** Puts every element where it must be for time `t`. */
   private update(t: number, playing: boolean, forceSeek = false): void {
     const p = this.project
-    const top = topVideoAt(p, t)
+    const layers = this.layersAt(t)
     const sounds = audioAt(p, t)
-    const wanted = new Map<string, { clip: PClip; role: Role; active: boolean }>()
-    const want = (clip: PClip, kind: 'video' | 'audio', active: boolean) => {
+    const wanted = new Map<string, { clip: PClip; role: Role; active: boolean; z: number }>()
+    const want = (clip: PClip, kind: 'video' | 'audio', active: boolean, z = 0) => {
       const src = this.sources.get(clip.source)
       if (!src) return
       const role: Role = kind === 'audio' ? 'a' : roleFor(src)
       const key = `${role}:${clip.id}`
-      if (!wanted.has(key)) wanted.set(key, { clip, role, active })
+      if (!wanted.has(key)) wanted.set(key, { clip, role, active, z })
     }
-    if (top) want(top, 'video', true)
+    layers.forEach((c, i) => want(c, 'video', true, layers.length - i))
     for (const c of sounds) want(c, 'audio', true)
     if (playing) {
       // Load ahead what comes next on the tracks that are seen or heard.
@@ -268,6 +286,7 @@ export class ProjectPlayer {
       }
       const { el } = v
       el.classList.toggle('is-active', w.active && w.role !== 'a')
+      if (w.role !== 'a') this.place(el as HTMLElement, w.clip, w.z)
       if (!(el instanceof HTMLMediaElement)) continue
       const desired = w.active ? w.clip.in + (t - w.clip.at) : w.clip.in
       if (w.role === 'a') el.volume = this._muted ? 0 : Math.min(1, Math.max(0, w.clip.volume))
@@ -291,6 +310,22 @@ export class ProjectPlayer {
         }
       }
     }
+  }
+
+  /** Puts a picture at its place and size in the frame (only touches the style when it changes). */
+  private place(el: HTMLElement, clip: PClip, z: number): void {
+    const W = this.frameW
+    const H = this.frameH
+    const r = clipRect(clip, this.sources.get(clip.source), W, H)
+    const key = `${r.x / W},${r.y / H},${r.w / W},${r.h / H},${z}`
+    if (el.dataset.place === key) return
+    el.dataset.place = key
+    const s = el.style
+    s.left = `${(r.x / W) * 100}%`
+    s.top = `${(r.y / H) * 100}%`
+    s.width = `${(r.w / W) * 100}%`
+    s.height = `${(r.h / H) * 100}%`
+    s.zIndex = String(z)
   }
 
   /** An element for a clip of `sourceId`: one from the pool when there is one, warm and ready. */

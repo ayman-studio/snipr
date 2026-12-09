@@ -787,7 +787,14 @@ export function landingRows(p: Project, rows: Row[], hasVideo: boolean, hasAudio
   const out: number[] = []
   const vids = rows.filter((r) => r.kind === 'video')
   const auds = rows.filter((r) => r.kind === 'audio')
-  if (hasVideo) out.push(row?.kind === 'video' && !row.locked ? row.id : vids.at(-1)!.id)
+  if (hasVideo) {
+    if (row?.kind === 'video' && !row.locked) out.push(row.id)
+    else {
+      // The lowest video track with room for it: an overlay added at the playhead goes above what is there.
+      const free = [...vids].reverse().find((r) => !r.locked && !p.clips.some((c) => c.track === r.id && c.at < at + len - 1e-6 && clipEnd(c) > at + 1e-6))
+      out.push((free ?? vids.at(-1)!).id)
+    }
+  }
   if (hasAudio) {
     if (row?.kind === 'audio' && !row.locked) out.push(row.id)
     else {
