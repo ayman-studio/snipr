@@ -354,10 +354,10 @@ export default function HomeSections({ onPick }: Props) {
           </h2>
           <div className="hs-grid2">
             <div className="hs-card hs-plan is-free">
+              <span className="hs-pill hs-soon">forever</span>
               <h3>free</h3>
               <div className="hs-price">
                 <b>€0</b>
-                <span className="hs-pill">forever</span>
               </div>
               <ul>
                 <PlanItem icon="scissors">cut, delete, reorder</PlanItem>
