@@ -362,7 +362,7 @@ export default function HomeSections({ onPick }: Props) {
               <ul>
                 <PlanItem icon="scissors">cut, delete, reorder</PlanItem>
                 <PlanItem icon="bolt">lossless export</PlanItem>
-                <PlanItem icon="film">4K, 60 fps, HEVC, iPhone</PlanItem>
+                <PlanItem icon="film">4K, any fps, HEVC, iPhone</PlanItem>
                 <PlanItem icon="noWatermark">no watermark</PlanItem>
                 <PlanItem icon="noAccount">no account</PlanItem>
               </ul>
