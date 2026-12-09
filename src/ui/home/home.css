@@ -1339,3 +1339,23 @@
     opacity: 1;
   }
 }
+
+/* Under the founder line, once payments are open: sign in, or who is signed in. Opaque over the grid. */
+.hs-signin {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: 12px 0 0;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.hs-signin:hover {
+  color: var(--text);
+}

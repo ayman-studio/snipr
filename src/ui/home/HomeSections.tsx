@@ -1,5 +1,6 @@
 import Lenis from 'lenis'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { accountEnabled, accountState, openAccount, subscribeAccount } from '../../core/account'
 import { readTotals, statsEnabled } from '../../core/stats'
 import { WHATS_NEW_EVENT } from '../events'
 import { FilmMark } from '../FilmMark'
@@ -102,6 +103,7 @@ interface Props {
 export default function HomeSections({ onPick }: Props) {
   const [cuts, setCuts] = useState<number | null>(null)
   const [yearly, setYearly] = useState(false)
+  const { me } = useSyncExternalStore(subscribeAccount, accountState)
 
   useEffect(() => {
     if (!statsEnabled) return
@@ -435,9 +437,15 @@ export default function HomeSections({ onPick }: Props) {
                 <PlanItem icon="spark">ai cut: ums, retakes</PlanItem>
                 <PlanItem icon="coin">300 ai minutes / month</PlanItem>
               </ul>
-              <button type="button" className="btn btn-accent" disabled>
-                trial opens soon
-              </button>
+              {accountEnabled ? (
+                <button type="button" className="btn btn-accent" onClick={() => openAccount(me?.pro ? { kind: 'account' } : { kind: 'pro', yearly })}>
+                  {me?.pro ? 'my account' : me?.trialUsed ? 'go pro' : 'start free trial'}
+                </button>
+              ) : (
+                <button type="button" className="btn btn-accent" disabled>
+                  trial opens soon
+                </button>
+              )}
             </div>
             <div className="hs-card hs-plan is-credits">
               <span className="hs-pill hs-soon">no subscription</span>
@@ -453,12 +461,17 @@ export default function HomeSections({ onPick }: Props) {
                 <PlanItem icon="coin">1 credit = 1 minute</PlanItem>
                 <PlanItem icon="clock">valid 12 months</PlanItem>
               </ul>
-              <button type="button" className="btn" disabled>
-                opens soon
+              <button type="button" className="btn" disabled={!accountEnabled} onClick={() => openAccount({ kind: 'credits' })}>
+                {accountEnabled ? 'buy minutes' : 'opens soon'}
               </button>
             </div>
           </div>
           <p className="hs-tiny hs-founder">founder price: €69 / year for life, first 500 pro.</p>
+          {accountEnabled && (
+            <button type="button" className="hs-tiny hs-signin" onClick={() => openAccount(me ? { kind: 'account' } : { kind: 'sign-in' })}>
+              {me ? `signed in as ${me.email}` : 'already pro? sign in'}
+            </button>
+          )}
         </section>
 
         <section id="faq" className="hs-section">

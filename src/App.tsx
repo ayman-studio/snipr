@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
+import { accountState, canUseAdvanced, openAccount, subscribeAccount } from './core/account'
 import { bridgeState, subscribeBridge, takeBridgeFile } from './core/bridge'
 import { type Clip, makeClip } from './core/edit'
 import { MediaData } from './core/media'
@@ -10,6 +11,9 @@ import { DropScreen } from './ui/DropScreen'
 import { Editor } from './ui/Editor'
 import { Tips } from './ui/Tips'
 import { THUMB_HEIGHT_PX } from './ui/Timeline'
+
+// The account window is only loaded the first time a paid button opens it.
+const AccountDialog = lazy(() => import('./ui/account/AccountDialog').then((m) => ({ default: m.AccountDialog })))
 
 /**
  * Changes screen (home, simple editor, advanced editor) with a short cross-fade instead of a hard cut:
@@ -57,7 +61,21 @@ export function App() {
     <>
       <Screens />
       <Tips />
+      <Account />
     </>
+  )
+}
+
+function Account() {
+  const { view } = useSyncExternalStore(subscribeAccount, accountState)
+  // Stays mounted once loaded, so the window can fade out when it closes.
+  const [loaded, setLoaded] = useState(false)
+  if (view && !loaded) setLoaded(true)
+  if (!loaded) return null
+  return (
+    <Suspense fallback={null}>
+      <AccountDialog />
+    </Suspense>
   )
 }
 
@@ -65,7 +83,10 @@ function Screens() {
   // A reload in the advanced editor goes straight back to the saved project (not for a video lent by another site).
   const [phase, setPhase] = useState<Phase>(() => (wasOpen() && bridgeState().kind === 'off' ? { kind: 'resuming' } : { kind: 'empty' }))
   const [, refresh] = useReducer((n: number) => n + 1, 0)
-  const [advanced, setAdvanced] = useState(readAdvanced)
+  const [wantsAdvanced, setAdvanced] = useState(readAdvanced)
+  // The advanced editor is Pro (open to everyone while the Pro backend is not configured).
+  const account = useSyncExternalStore(subscribeAccount, accountState)
+  const advanced = wantsAdvanced && (account.phase === 'off' || Boolean(account.me?.pro))
   const stopAnalysis = useRef<(() => void) | null>(null)
   const current = useRef(phase)
   const advancedOn = useRef(advanced)
@@ -98,6 +119,10 @@ function Screens() {
   }, [resuming])
 
   const resume = useCallback(async () => {
+    if (!canUseAdvanced()) {
+      openAccount({ kind: 'pro', reason: 'advanced' })
+      return
+    }
     const saved = await loadProject()
     if (!saved) {
       void forgetProject()
@@ -219,7 +244,12 @@ function Screens() {
   }, [open])
 
   if (phase.kind === 'resuming') return null
-  if (phase.kind === 'project') {
+  // The saved project opens in the advanced editor, which is Pro: wait to know who is signed in.
+  const proKnown = account.phase === 'off' || account.phase === 'ready'
+  if (phase.kind === 'project' && !proKnown) return null
+  // Not Pro (any more): the saved project stays in the browser and the home page offers to resume it.
+  const lockedOut = account.phase === 'ready' && !account.me?.pro
+  if (phase.kind === 'project' && !lockedOut) {
     return (
       <AdvancedEditor
         key="project"
@@ -280,6 +310,10 @@ function Screens() {
         onHome={home}
         initialClips={phase.clips}
         onAdvanced={(clips) => {
+          if (!canUseAdvanced()) {
+            openAccount({ kind: 'pro', reason: 'advanced' })
+            return
+          }
           smoothly(() => {
             setPhase({ ...phase, clips, extra: undefined })
             switchMode(true)

@@ -1,0 +1,236 @@
+/* The account window (pro, credits, sign-in, account). Built on the dialog of "what's new". */
+
+.account-dialog {
+  width: min(400px, calc(100vw - 32px));
+}
+
+.acc-body {
+  position: relative;
+  gap: 14px;
+}
+
+.acc-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.acc-close:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.acc-muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.acc-muted b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.acc-tiny {
+  margin: 0;
+  color: var(--subtle);
+  font: 12px/1.5 var(--mono);
+}
+
+.acc-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.acc-points {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.acc-points li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.acc-points li::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.acc-billing {
+  display: flex;
+  width: max-content;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+.acc-billing button {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 12px var(--mono);
+  cursor: pointer;
+  transition:
+    background 160ms,
+    color 160ms;
+}
+
+.acc-billing button:hover {
+  color: var(--text);
+}
+
+.acc-billing button[aria-pressed='true'] {
+  background: #fff;
+  color: #000;
+}
+
+.acc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.acc-form .btn {
+  align-self: stretch;
+  justify-content: center;
+  height: 40px;
+}
+
+.acc-input {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px var(--sans);
+}
+
+.acc-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.acc-accent {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.acc-accent:hover:not(:disabled) {
+  background: #4ba0ff;
+  border-color: #4ba0ff;
+}
+
+.acc-link,
+.acc-dev {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 13px var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.acc-link:hover,
+.acc-dev:hover {
+  color: var(--text);
+}
+
+.acc-packs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.acc-pack {
+  display: grid;
+  gap: 2px;
+  padding: 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.acc-pack b {
+  color: var(--text);
+  font: 600 20px var(--display);
+}
+
+.acc-pack span {
+  font: 12px var(--mono);
+}
+
+.acc-pack[aria-checked='true'] {
+  border-style: solid;
+  border-color: var(--text);
+}
+
+.acc-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.acc-facts dt {
+  color: var(--subtle);
+  font: 12px/20px var(--mono);
+}
+
+.acc-facts dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.acc-facts small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.acc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.whats-new .acc-actions .btn {
+  align-self: auto;
+}
