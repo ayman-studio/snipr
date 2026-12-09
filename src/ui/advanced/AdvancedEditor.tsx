@@ -18,6 +18,7 @@ import {
   projectDuration,
   removeClips,
   rippleRemove,
+  reserveIds,
   rippleTrimTo,
   setTransform,
   setVolume,
@@ -30,7 +31,8 @@ import {
 import type { Transform } from '../../core/frame'
 import { ProjectPlayer } from '../../core/projectPlayer'
 import { ProjectStore } from '../../core/projectStore'
-import { adoptSource, disposeSource, kindOfFile, openSource, shapeOf, type Source } from '../../core/sources'
+import { adoptSource, disposeSource, kindOfFile, missingSource, openSource, shapeOf, type Source } from '../../core/sources'
+import { type LoadedProject, ProjectSaver, type SaveStatus } from '../../core/projectSave'
 import { ExportControl } from '../ExportControl'
 import { timecodeFrames } from '../format'
 import {
@@ -80,7 +82,11 @@ export interface SimpleHandoff {
 
 interface Props {
   /** The video that was open in the simple editor, with its cuts. */
-  initial: SimpleHandoff
+  initial?: SimpleHandoff
+  /** A saved project, read back from the browser (after a reload, or "resume" on the home page). */
+  restore?: LoadedProject
+  /** Whether the project is saved in the browser as it changes (not for a video lent by another site). */
+  autosave?: boolean
   /** More files dropped at the same time, to add to the project. */
   extra?: File[]
   /** Back to the simple editor, with one video and its cuts. */
@@ -96,7 +102,22 @@ interface Toast {
 type Tab = 'media' | 'audio' | 'text' | 'effects' | 'transitions'
 
 
-function createStore(initial: SimpleHandoff): ProjectStore {
+function createStore(initial: SimpleHandoff | undefined, restore: LoadedProject | undefined): { store: ProjectStore; stops: Map<number, () => void> } {
+  const stops = new Map<number, () => void>()
+  if (restore) {
+    // The files are read again from the browser's storage; their ids stay those the clips point to.
+    const holder: { store?: ProjectStore } = {}
+    const sources = restore.sources.map(({ saved, file }) => {
+      if (!file) return missingSource(saved.id, saved.name, saved.kind, saved.duration, saved)
+      const { source, stop } = openSource(file, THUMB_HEIGHT_PX, () => holder.store?.touchSources(), saved.id)
+      stops.set(source.id, stop)
+      return source
+    })
+    reserveIds(restore.project)
+    holder.store = new ProjectStore(restore.project, sources)
+    return { store: holder.store, stops }
+  }
+  if (!initial) return { store: new ProjectStore(), stops }
   const src = adoptSource(initial.file, initial.url, initial.media)
   let p = emptyProject()
   let at = 0
@@ -104,7 +125,7 @@ function createStore(initial: SimpleHandoff): ProjectStore {
     p = placeSource(p, shapeOf(src), at, null, null, [c.start, c.end]).project
     at += c.end - c.start
   }
-  return new ProjectStore(p, [src])
+  return { store: new ProjectStore(p, [src]), stops }
 }
 
 /** Size and frame rate of the edit: those of its first video (like Premiere's "new sequence from clip"). */
@@ -115,8 +136,19 @@ function sequenceOf(sources: readonly Source[]): { width: number; height: number
   return { width: v.width, height: v.height, fps: first ? Math.min(240, Math.max(1, Math.round(v.frameRate || 30))) : 30 }
 }
 
-export function AdvancedEditor({ initial, extra, onSimple, onHome }: Props) {
-  const [store] = useState(() => createStore(initial))
+export function AdvancedEditor({ initial, restore, autosave = true, extra, onSimple, onHome }: Props) {
+  const [created] = useState(() => createStore(initial, restore))
+  const { store } = created
+  const initialUrl = initial?.url
+  const [saver] = useState(() =>
+    new ProjectSaver(
+      (restore?.sources ?? []).flatMap(({ saved }) => (saved.stored ? [[saved.stored, saved.stored] as [string, string]] : [])),
+      !!restore,
+    ),
+  )
+  const saveStatus = useSyncExternalStore(saver.subscribe, saver.getStatus)
+  // Fixed at mount: whether this is a saved project, and how many files a new one starts with.
+  const [origin] = useState(() => ({ restored: !!restore, files: initial ? 1 : 0, playhead: restore?.playhead ?? 0 }))
   const [player] = useState(() => new ProjectPlayer(store.project, store.getState().sources))
   const state = useSyncExternalStore(store.subscribe, store.getState)
   const playing = useSyncExternalStore(
@@ -137,7 +169,7 @@ export function AdvancedEditor({ initial, extra, onSimple, onHome }: Props) {
   const [showKeys, setShowKeys] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const [exporting, setExporting] = useState(false)
-  const [name, setName] = useState(() => initial.file.name.replace(/\.[^.]+$/, '') || 'untitled')
+  const [name, setName] = useState(() => restore?.name ?? (initial?.file.name.replace(/\.[^.]+$/, '') || 'untitled'))
   const [timelineH, setTimelineH] = useState(() => Math.round(Math.max(260, Math.min(420, window.innerHeight * 0.4))))
   const [view, setView] = useState<ViewZoom>('fit')
   const [fitScale, setFitScale] = useState(1)
@@ -148,7 +180,7 @@ export function AdvancedEditor({ initial, extra, onSimple, onHome }: Props) {
   const screen = useRef<HTMLDivElement>(null)
   const timeEl = useRef<HTMLSpanElement>(null)
   const timeline = useRef<ProjectTimelineHandle>(null)
-  const stops = useRef(new Map<number, () => void>())
+  const stops = useRef(created.stops)
   const queue = useRef<Source[]>([])
   const handedBack = useRef<number | null>(null)
   const volumeBefore = useRef<ReturnType<ProjectStore['beginGesture']> | null>(null)
@@ -180,6 +212,14 @@ export function AdvancedEditor({ initial, extra, onSimple, onHome }: Props) {
       if (refused) say(refused === 1 ? `Snipr can’t open “${files.find((f) => !kindOfFile(f))!.name}”.` : `${refused} files were skipped: not a video, a sound or an image.`)
       const place = store.project.clips.length === 0
       for (const f of ok) {
+        // The same file as one a saved project lost: it takes its place, and its clips come back.
+        const lost = store.getState().sources.find((s) => s.missing && s.file.name === f.name && s.missing.size === f.size)
+        if (lost) {
+          const { source, stop } = openSource(f, THUMB_HEIGHT_PX, () => store.touchSources(), lost.id)
+          stops.current.set(source.id, stop)
+          store.replaceSource(source)
+          continue
+        }
         const { source, stop } = openSource(f, THUMB_HEIGHT_PX, () => {
           store.touchSources()
           flushQueue()
@@ -217,9 +257,9 @@ export function AdvancedEditor({ initial, extra, onSimple, onHome }: Props) {
       stops.current.get(s.id)?.()
       stops.current.delete(s.id)
       store.removeSource(s.id)
-      if (s.url !== initial.url) setTimeout(() => disposeSource(s), 1000)
+      if (s.url !== initialUrl) setTimeout(() => disposeSource(s), 1000)
     },
-    [store, initial.url],
+    [store, initialUrl],
   )
 
   // ---- player -------------------------------------------------------------------------------------
@@ -247,6 +287,60 @@ export function AdvancedEditor({ initial, extra, onSimple, onHome }: Props) {
   }, [store, player, say])
 
   useEffect(() => player.setFrame(seq.width, seq.height), [player, seq.width, seq.height])
+
+  // ---- saving -------------------------------------------------------------------------------------
+
+  // The project is saved in the browser as it changes: a reload, or a closed tab, loses nothing.
+  // A new project replaces the saved one only once it has been edited (or has more files).
+  const nameRef = useRef(name)
+  useEffect(() => {
+    if (!autosave) return
+    const snap = () => {
+      const s = store.getState()
+      saver.save({ name: nameRef.current, playhead: player.time, project: s.project, sources: s.sources }, origin.restored || s.canUndo || s.sources.length > origin.files)
+    }
+    saver.open()
+    let last = store.getState()
+    const unsub = store.subscribe(() => {
+      const s = store.getState()
+      if (s.project !== last.project || s.sources !== last.sources) snap()
+      last = s
+    })
+    // The playhead and anything pending are written when the page is hidden or left.
+    const hide = () => {
+      if (document.visibilityState === 'hidden') {
+        snap()
+        saver.flushNow()
+      }
+    }
+    const pause = player.subscribe(() => {
+      if (!player.isPlaying) snap()
+    })
+    document.addEventListener('visibilitychange', hide)
+    window.addEventListener('pagehide', hide)
+    saver.onProblemSay(say)
+    return () => {
+      unsub()
+      pause()
+      document.removeEventListener('visibilitychange', hide)
+      window.removeEventListener('pagehide', hide)
+      snap()
+      // Left on purpose (home page, simple editor): a reload no longer comes back here.
+      saver.close()
+    }
+  }, [autosave, store, player, saver, say, origin])
+
+  useEffect(() => {
+    nameRef.current = name
+    if (!autosave) return
+    const s = store.getState()
+    saver.save({ name, playhead: player.time, project: s.project, sources: s.sources }, origin.restored || s.canUndo)
+  }, [name, autosave, store, saver, player, origin])
+
+  // Back where it was.
+  useEffect(() => {
+    if (origin.playhead) player.seek(origin.playhead)
+  }, [origin, player])
 
   // The zoom "Fit" gives, shown on the zoom menu: the frame's width on screen against the edit's.
   useEffect(() => {
@@ -303,7 +397,7 @@ export function AdvancedEditor({ initial, extra, onSimple, onHome }: Props) {
     return () => {
       for (const stop of opened.values()) stop()
       for (const s of store.getState().sources) {
-        if (s.url !== initial.url && s.id !== handedBack.current) disposeSource(s)
+        if (s.url !== initialUrl && s.id !== handedBack.current) disposeSource(s)
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount.
@@ -465,7 +559,7 @@ export function AdvancedEditor({ initial, extra, onSimple, onHome }: Props) {
   const simpleCuts = (() => {
     const cuts = asSimpleCuts(state.project)
     const src = cuts ? state.sources.find((s) => s.id === cuts.source) : undefined
-    if (!cuts || !src || src.kind !== 'video') return null
+    if (!cuts || !src || src.kind !== 'video' || src.error) return null
     const hasSound = state.project.clips.some((c) => audioTracks(state.project).some((t) => t.id === c.track))
     if (shapeOf(src).hasAudio !== hasSound) return null
     return { src, clips: cuts.ranges.map(([a, b]) => makeClip(a, b)) }
@@ -473,7 +567,8 @@ export function AdvancedEditor({ initial, extra, onSimple, onHome }: Props) {
 
   const toSimple = () => {
     if (state.project.clips.length === 0) {
-      onSimple({ ...initial, clips: [makeClip(0, initial.media.info.duration)] })
+      if (initial) onSimple({ ...initial, clips: [makeClip(0, initial.media.info.duration)] })
+      else onHome()
       return
     }
     if (!simpleCuts) {
@@ -559,8 +654,17 @@ export function AdvancedEditor({ initial, extra, onSimple, onHome }: Props) {
   return (
     <div className="adv" style={{ '--adv-tl': `${timelineH}px` } as React.CSSProperties}>
       <header className="adv-bar">
-        <HomeLink warning="This edit isn’t saved yet: its files and its timeline will be lost." onLeave={onHome} disabled={exporting} />
+        <HomeLink
+          warning={
+            autosave
+              ? 'This edit stays saved in this browser, files included: pick it up again from the home page.'
+              : 'This edit isn’t saved: its files and its timeline will be lost.'
+          }
+          onLeave={onHome}
+          disabled={exporting}
+        />
         <input className="adv-name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" spellCheck={false} />
+        {autosave && <SaveBadge status={saveStatus} />}
         <ModeSwitch mode="advanced" onChange={toSimple} disabled={exporting} />
         <div className="bar-actions">
           <button type="button" className="btn btn-icon" onClick={() => store.undo()} disabled={!state.canUndo} data-tip={withKey('undo', 'undo')} aria-label="Undo">
@@ -711,6 +815,29 @@ export function AdvancedEditor({ initial, extra, onSimple, onHome }: Props) {
         </div>
       )}
     </div>
+  )
+}
+
+/** Whether the project is safe in the browser: a quiet word next to its name. */
+function SaveBadge({ status }: { status: SaveStatus }) {
+  if (status.kind === 'idle') return null
+  const label =
+    status.kind === 'saving'
+      ? status.progress === null
+        ? 'saving…'
+        : `saving files ${Math.round(status.progress * 100)}%`
+      : status.kind === 'saved'
+        ? 'saved'
+        : 'not saved'
+  const tip =
+    status.kind === 'error'
+      ? `the edit couldn’t be saved in this browser: ${status.message}`
+      : 'saved in this browser as you edit, files included · nothing is sent anywhere'
+  return (
+    <span className={`adv-saved is-${status.kind}`} data-tip={tip} role="status">
+      <span className="adv-saved-dot" aria-hidden="true" />
+      {label}
+    </span>
   )
 }
 

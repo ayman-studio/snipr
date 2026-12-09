@@ -156,6 +156,14 @@
   text-overflow: ellipsis;
 }
 
+/* As wide as the name, so the "saved" mark sits right after it (other browsers keep 26ch). */
+@supports (field-sizing: content) {
+  .adv-name {
+    width: auto;
+    field-sizing: content;
+  }
+}
+
 .adv-name:hover {
   border-color: var(--line);
 }
@@ -164,6 +172,58 @@
   outline: none;
   border-color: var(--line-strong);
   background: var(--panel);
+}
+
+/* Saved in the browser: a quiet word next to the project's name. */
+.adv-saved {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  margin-left: -6px;
+  color: var(--subtle);
+  font: 500 11.5px var(--mono);
+  white-space: nowrap;
+  transition: color 0.3s;
+}
+
+.adv-saved-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  transition: background 0.3s;
+}
+
+.adv-saved.is-saving .adv-saved-dot {
+  animation: adv-saving 1s ease-in-out infinite alternate;
+}
+
+.adv-saved.is-error {
+  color: var(--danger);
+}
+
+@keyframes adv-saving {
+  from {
+    opacity: 0.25;
+  }
+}
+
+@media (max-width: 1100px) {
+  .adv-saved {
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adv-saved.is-saving .adv-saved-dot {
+    animation: none;
+  }
+}
+
+.adv-tile.is-missing .adv-tile-thumb {
+  border-style: dashed;
 }
 
 .adv-top {

@@ -600,6 +600,94 @@ button {
   color: var(--danger);
 }
 
+/* The last edit of the advanced editor, to pick up again: a pill under the import box. */
+.resume {
+  display: flex;
+  align-items: stretch;
+  max-width: min(640px, 100%);
+  margin-top: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  font: 500 12px/1.6 var(--mono);
+  text-transform: lowercase;
+  animation: intro-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.9s backwards;
+}
+
+.resume-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 5px 8px 5px 12px;
+  border: 0;
+  border-radius: 999px 0 0 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.resume-open b {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: none;
+}
+
+.resume-meta {
+  color: var(--subtle);
+  white-space: nowrap;
+}
+
+.resume-open:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.resume-forget {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0 999px 999px 0;
+  background: none;
+  color: var(--subtle);
+  font: inherit;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.resume-forget:hover,
+.resume-forget.is-sure {
+  color: var(--danger);
+  background: rgba(255, 97, 102, 0.08);
+}
+
+.resume-open:focus-visible,
+.resume-forget:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (max-width: 560px) {
+  .resume-meta {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resume {
+    animation: none;
+  }
+}
+
 /* Under the import box: version, last update, what's new, and the usage counters when there are any. */
 .info-bar {
   display: flex;

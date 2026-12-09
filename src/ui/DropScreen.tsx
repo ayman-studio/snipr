@@ -1,4 +1,5 @@
-import { Fragment, lazy, Suspense, useRef } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
+import type { ProjectSummary } from '../core/projectSave'
 import { InfoBar } from './InfoBar'
 import { Wordmark } from './Wordmark'
 
@@ -46,13 +47,17 @@ interface Props {
   incoming?: string
   error?: string
   onOpen: (file: File) => void
+  /** The edit saved by the advanced editor, to pick up again. */
+  saved?: ProjectSummary | null
+  onResume?: () => void
+  onForget?: () => void
 }
 
 /**
  * Home page: one headline, one sentence, and the import box right under it. Dropping a video anywhere
  * on the page opens it straight in the editor, with no extra step.
  */
-export function DropScreen({ loading: opening, incoming, error, onOpen }: Props) {
+export function DropScreen({ loading: opening, incoming, error, onOpen, saved, onResume, onForget }: Props) {
   const loading = opening || !!incoming
   const input = useRef<HTMLInputElement>(null)
 
@@ -142,6 +147,8 @@ export function DropScreen({ loading: opening, incoming, error, onOpen }: Props)
           )}
         </div>
 
+        {saved && !loading && onResume && onForget && <ResumeCard saved={saved} onResume={onResume} onForget={onForget} />}
+
         {error && (
           <p className="drop-error" role="alert">
             {error}
@@ -189,6 +196,58 @@ export function DropScreen({ loading: opening, incoming, error, onOpen }: Props)
         }}
       />
     </div>
+  )
+}
+
+/** The last edit of the advanced editor, kept in this browser: one click to get back to it. */
+function ResumeCard({ saved, onResume, onForget }: { saved: ProjectSummary; onResume: () => void; onForget: () => void }) {
+  const [sure, setSure] = useState(false)
+  useEffect(() => {
+    if (!sure) return
+    const id = setTimeout(() => setSure(false), 3000)
+    return () => clearTimeout(id)
+  }, [sure])
+  const files = `${saved.files} ${saved.files === 1 ? 'file' : 'files'}`
+  return (
+    <div className="resume">
+      <button type="button" className="resume-open" onClick={onResume} data-tip="saved in this browser, files included">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2.5 8a5.5 5.5 0 1 0 1.7-4M2.5 2.5V5H5" />
+        </svg>
+        <span>resume</span>
+        <b>{saved.name || 'untitled'}</b>
+        <span className="resume-meta">
+          {files} · {ago(saved.savedAt)}
+        </span>
+      </button>
+      <button
+        type="button"
+        className={sure ? 'resume-forget is-sure' : 'resume-forget'}
+        onClick={() => (sure ? onForget() : setSure(true))}
+        aria-label={sure ? 'Click again to delete the saved edit' : 'Forget the saved edit'}
+        data-tip={sure ? 'click again: the edit and its saved files are deleted from this browser' : 'forget this edit'}
+      >
+        {sure ? 'delete?' : <CloseSmall />}
+      </button>
+    </div>
+  )
+}
+
+/** "just now", "5 min ago", "3 h ago", "2 days ago". */
+function ago(at: number): string {
+  const s = Math.max(0, (Date.now() - at) / 1000)
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
+  const d = Math.floor(s / 86400)
+  return d === 1 ? 'yesterday' : `${d} days ago`
+}
+
+function CloseSmall() {
+  return (
+    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+      <path d="m4.5 4.5 7 7M11.5 4.5l-7 7" />
+    </svg>
   )
 }
 

@@ -337,7 +337,8 @@ export class ProjectPlayer {
       return v
     }
     const src = this.sources.get(sourceId)
-    if (!src) return null
+    // A file of a saved project that is missing: its clips stay black until it is dropped again.
+    if (!src || src.missing) return null
     let el: Voice['el']
     if (role === 'i') {
       const img = document.createElement('img')

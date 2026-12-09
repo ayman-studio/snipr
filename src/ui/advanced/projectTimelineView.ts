@@ -19,6 +19,7 @@ import {
 } from '../../core/project'
 import type { ProjectPlayer } from '../../core/projectPlayer'
 import type { ProjectStore } from '../../core/projectStore'
+import type { MediaData } from '../../core/media'
 import type { Source } from '../../core/sources'
 import { layoutRows, PAD_L, type Row, rowsHeight } from './trackLayout'
 
@@ -78,7 +79,7 @@ export class ProjectTimelineView {
   private snapAt: number | null = null
   private ghost: { at: number; len: number; rows: number[] } | null = null
   private unsubs: (() => void)[] = []
-  private watched = new Map<number, () => void>()
+  private watched = new Map<MediaData, () => void>()
   private ro: ResizeObserver
   private lastScroll = ''
   private fitted = false
@@ -193,15 +194,16 @@ export class ProjectTimelineView {
     const { project, sources } = this.store.getState()
     this.rows = layoutRows(project, this.heights)
     // Redraw when a file learns something new (thumbnails, waveform).
-    const ids = new Set(sources.map((s) => s.id))
-    for (const [id, u] of this.watched) {
-      if (!ids.has(id)) {
+    // By file data, not by id: a missing file dropped again keeps its id but brings new data.
+    const live = new Set(sources.map((s) => s.media))
+    for (const [m, u] of this.watched) {
+      if (!live.has(m)) {
         u()
-        this.watched.delete(id)
+        this.watched.delete(m)
       }
     }
     for (const s of sources) {
-      if (!this.watched.has(s.id)) this.watched.set(s.id, s.media.subscribe(() => (this.dirty = true)))
+      if (!this.watched.has(s.media)) this.watched.set(s.media, s.media.subscribe(() => (this.dirty = true)))
     }
     if (!this.fitted && this.store.duration > 0 && this.scroller.clientWidth > 0) this.zoomFit()
     this.dirty = true

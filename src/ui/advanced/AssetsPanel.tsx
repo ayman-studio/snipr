@@ -73,7 +73,7 @@ export function AssetsPanel({ sources, used, filter, onImport, onAdd, onRemove }
           {shown.map((s) => (
             <li
               key={s.id}
-              className={s.error ? 'adv-tile is-error' : s.loading ? 'adv-tile is-loading' : 'adv-tile'}
+              className={s.missing ? 'adv-tile is-error is-missing' : s.error ? 'adv-tile is-error' : s.loading ? 'adv-tile is-loading' : 'adv-tile'}
               draggable={!s.loading && !s.error}
               onDragStart={(e) => {
                 e.dataTransfer.setData(SOURCE_MIME, String(s.id))
@@ -82,7 +82,7 @@ export function AssetsPanel({ sources, used, filter, onImport, onAdd, onRemove }
               }}
               onDragEnd={() => setDraggedSource(null)}
               onDoubleClick={() => !s.loading && !s.error && onAdd(s)}
-              data-tip={s.error ?? 'drag to the timeline · double-click to add at the playhead'}
+              data-tip={s.missing ? 'this file is no longer in the browser: drop it again to bring its clips back' : (s.error ?? 'drag to the timeline · double-click to add at the playhead')}
             >
               <div className="adv-tile-thumb">
                 <SourceThumb source={s} />
@@ -98,7 +98,7 @@ export function AssetsPanel({ sources, used, filter, onImport, onAdd, onRemove }
                   </button>
                 )}
               </div>
-              <span className="adv-tile-name">{s.error ? 'Can’t read this file' : s.file.name}</span>
+              <span className="adv-tile-name">{s.missing ? `missing · ${s.file.name}` : s.error ? 'Can’t read this file' : s.file.name}</span>
             </li>
           ))}
         </ul>

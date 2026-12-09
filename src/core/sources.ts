@@ -18,6 +18,8 @@ export interface Source {
   /** Set while the file is being read. */
   loading: boolean
   error: string | null
+  /** A file of a saved project that is no longer in the browser: what it was, to recognise it when dropped again. */
+  missing?: { size: number; lastModified: number; type: string }
 }
 
 let nextId = 1
@@ -71,9 +73,11 @@ const placeholder = (file: File): MediaInfo => ({
  * Starts reading a file. `onChange` is called whenever something new is known (metadata first, then
  * thumbnails and waveform as they come). Returns the source at once, still loading, and a stop function.
  */
-export function openSource(file: File, thumbHeight: number, onChange: () => void): { source: Source; stop: () => void } {
+export function openSource(file: File, thumbHeight: number, onChange: () => void, id?: number): { source: Source; stop: () => void } {
   const kind = kindOfFile(file) ?? 'video'
-  const source: Source = { id: nextId++, kind, file, url: URL.createObjectURL(file), media: new MediaData(placeholder(file)), loading: true, error: null }
+  // A source read back from a saved project keeps its id, which its clips point to.
+  if (id !== undefined) nextId = Math.max(nextId, id + 1)
+  const source: Source = { id: id ?? nextId++, kind, file, url: URL.createObjectURL(file), media: new MediaData(placeholder(file)), loading: true, error: null }
 
   if (kind === 'image') {
     let stopped = false
@@ -139,6 +143,14 @@ export function openSource(file: File, thumbHeight: number, onChange: () => void
 /** Adopts a file the simple editor already read, without reading it again. */
 export function adoptSource(file: File, url: string, media: MediaData): Source {
   return { id: nextId++, kind: 'video', file, url, media, loading: false, error: null }
+}
+
+/** A saved source whose file is gone: it keeps its place, and the same file dropped again fills it. */
+export function missingSource(id: number, name: string, kind: SourceKind, duration: number, was: { size: number; lastModified: number; type: string }): Source {
+  nextId = Math.max(nextId, id + 1)
+  const file = new File([], name, { type: was.type, lastModified: was.lastModified })
+  const media = new MediaData({ ...placeholder(file), duration })
+  return { id, kind, file, url: '', media, loading: false, error: 'missing: drop this file again', missing: was }
 }
 
 export function disposeSource(s: Source): void {

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { bridgeState, subscribeBridge, takeBridgeFile } from './core/bridge'
 import { type Clip, makeClip } from './core/edit'
 import { MediaData } from './core/media'
+import { forgetProject, type LoadedProject, loadProject, readSummary, wasOpen } from './core/projectSave'
 import { analyze } from './media/client'
 import { AdvancedEditor, type SimpleHandoff } from './ui/advanced/AdvancedEditor'
 import { DropScreen } from './ui/DropScreen'
@@ -25,6 +26,10 @@ function smoothly(update: () => void): void {
 
 type Phase =
   | { kind: 'empty'; error?: string }
+  /** Reading the saved project back, right after a reload in the advanced editor. */
+  | { kind: 'resuming' }
+  /** The saved project of the advanced editor, read back from the browser. */
+  | { kind: 'project'; saved: LoadedProject }
   | { kind: 'loading'; file: File }
   | {
       kind: 'editing'
@@ -57,7 +62,9 @@ export function App() {
 }
 
 function Screens() {
-  const [phase, setPhase] = useState<Phase>({ kind: 'empty' })
+  // A reload in the advanced editor goes straight back to the saved project (not for a video lent by another site).
+  const [phase, setPhase] = useState<Phase>(() => (wasOpen() && bridgeState().kind === 'off' ? { kind: 'resuming' } : { kind: 'empty' }))
+  const [, refresh] = useReducer((n: number) => n + 1, 0)
   const [advanced, setAdvanced] = useState(readAdvanced)
   const stopAnalysis = useRef<(() => void) | null>(null)
   const current = useRef(phase)
@@ -74,6 +81,38 @@ function Screens() {
     } catch {
       // Best effort: without storage the choice just doesn't stick.
     }
+  }, [])
+
+  const resuming = phase.kind === 'resuming'
+  useEffect(() => {
+    if (!resuming) return
+    let alive = true
+    loadProject().then((saved) => {
+      if (!alive) return
+      if (saved) setPhase({ kind: 'project', saved })
+      else setPhase({ kind: 'empty' })
+    })
+    return () => {
+      alive = false
+    }
+  }, [resuming])
+
+  const resume = useCallback(async () => {
+    const saved = await loadProject()
+    if (!saved) {
+      void forgetProject()
+      setPhase({ kind: 'empty', error: 'The saved edit couldn’t be read back from this browser.' })
+      return
+    }
+    smoothly(() => {
+      setPhase({ kind: 'project', saved })
+      switchMode(true)
+    })
+  }, [switchMode])
+
+  const forget = useCallback(() => {
+    void forgetProject()
+    refresh()
   }, [])
 
   const open = useCallback((file: File, extra?: File[]) => {
@@ -138,7 +177,7 @@ function Screens() {
 
   // In the editors, Ctrl + wheel (and a trackpad pinch) zooms the timeline or the preview, never the
   // whole page. The browser's own zoom stays on Ctrl + and Ctrl −.
-  const editing = phase.kind === 'editing'
+  const editing = phase.kind === 'editing' || phase.kind === 'project'
   useEffect(() => {
     if (!editing) return
     const wheel = (e: WheelEvent) => {
@@ -161,7 +200,7 @@ function Screens() {
     }
     const drop = (e: DragEvent) => {
       // The advanced editor takes the files itself, into its assets.
-      if (advancedOn.current && current.current.kind === 'editing') return
+      if ((advancedOn.current && current.current.kind === 'editing') || current.current.kind === 'project') return
       e.preventDefault()
       document.body.classList.remove('is-dragging')
       const files = [...(e.dataTransfer?.files ?? [])]
@@ -179,6 +218,22 @@ function Screens() {
     }
   }, [open])
 
+  if (phase.kind === 'resuming') return null
+  if (phase.kind === 'project') {
+    return (
+      <AdvancedEditor
+        key="project"
+        restore={phase.saved}
+        onSimple={(h) =>
+          smoothly(() => {
+            setPhase({ kind: 'editing', file: h.file, url: h.url, media: h.media, clips: h.clips })
+            switchMode(false)
+          })
+        }
+        onHome={() => smoothly(() => setPhase({ kind: 'empty' }))}
+      />
+    )
+  }
   if (phase.kind === 'editing') {
     const home = () => {
       stopAnalysis.current?.()
@@ -209,6 +264,7 @@ function Screens() {
           key={phase.url}
           initial={{ file: phase.file, url: phase.url, media: phase.media, clips: phase.clips ?? [makeClip(0, phase.media.info.duration)] }}
           extra={phase.extra}
+          autosave={bridge.kind === 'off'}
           onSimple={back}
           onHome={home}
         />
@@ -243,6 +299,9 @@ function Screens() {
       incoming={incoming}
       error={phase.kind === 'empty' ? (phase.error ?? bridgeError) : undefined}
       onOpen={open}
+      saved={bridge.kind === 'off' ? readSummary() : null}
+      onResume={resume}
+      onForget={forget}
     />
   )
 }

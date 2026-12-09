@@ -77,6 +77,11 @@ export function RenderExport({ project, sources, name, size, fps, onBusyChange, 
 
   const run = async () => {
     setOpen(false)
+    const lost = sources.find((s) => s.missing && project.clips.some((c) => c.source === s.id))
+    if (lost) {
+      onMessage(`“${lost.file.name}” is missing: drop it again to export.`)
+      return
+    }
     setProgress(0)
     onBusyChange(true)
     const j = startRender(renderRequest(project, sources, { width: out.width, height: out.height }, out.fps, out.quality), setProgress)

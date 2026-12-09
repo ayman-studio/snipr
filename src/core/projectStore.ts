@@ -115,7 +115,12 @@ export class ProjectStore {
     this.set({ sources: this.state.sources.slice() })
   }
 
-  removeSource(id: number): void {
+  /** Puts a source in place of the one with the same id (a missing file dropped again). */
+  replaceSource(source: Source): void {
+    this.set({ sources: this.state.sources.map((s) => (s.id === source.id ? source : s)) })
+  }
+
+    removeSource(id: number): void {
     this.set({ sources: this.state.sources.filter((s) => s.id !== id) })
   }
 

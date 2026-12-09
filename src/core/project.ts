@@ -63,6 +63,11 @@ const EPS = 1e-6
 let nextId = 1
 const id = () => nextId++
 
+/** After a saved project is read back: new tracks, clips and markers get ids above the ones it holds. */
+export function reserveIds(p: Project): void {
+  for (const x of [...p.tracks, ...p.clips, ...p.markers]) nextId = Math.max(nextId, x.id + 1)
+}
+
 export const clipLen = (c: PClip) => c.out - c.in
 export const clipEnd = (c: PClip) => c.at + clipLen(c)
 
