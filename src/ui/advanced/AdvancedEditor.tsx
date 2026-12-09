@@ -40,7 +40,6 @@ import {
   MarkerIcon,
   MediaIcon,
   MusicIcon,
-  PanelsIcon,
   PauseIcon,
   PlayIcon,
   PointerIcon,
@@ -55,6 +54,7 @@ import {
   TrimIcon,
   UndoIcon,
 } from '../icons'
+import { ModeSwitch } from '../ModeSwitch'
 import { THUMB_HEIGHT_PX } from '../Timeline'
 import { Wordmark } from '../Wordmark'
 import { AssetsPanel } from './AssetsPanel'
@@ -63,6 +63,7 @@ import { ProjectTimeline, type ProjectTimelineHandle } from './ProjectTimeline'
 import { type DropTarget, landingRows, type PTool } from './projectTimelineView'
 import { PropertiesPanel } from './PropertiesPanel'
 import { RenderExport } from './RenderExport'
+import { type ActionId, comboOf, keymap, withKey } from './keymap'
 import { Shortcuts } from './Shortcuts'
 import { layoutRows, type Row } from './trackLayout'
 
@@ -88,8 +89,6 @@ interface Toast {
 
 type Tab = 'media' | 'audio' | 'text' | 'effects' | 'transitions'
 
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
-const mod = isMac ? '⌘' : 'Ctrl+'
 
 function createStore(initial: SimpleHandoff): ProjectStore {
   const src = adoptSource(initial.file, initial.url, initial.media)
@@ -122,6 +121,8 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
     (l) => player.subscribe(l),
     () => player.shuttleRate,
   )
+  // Re-renders the key hints when a shortcut is changed.
+  useSyncExternalStore(keymap.subscribe, keymap.snapshot)
   const [tool, setTool] = useState<PTool>('select')
   const [snapping, setSnapping] = useState(true)
   const [ripple, setRipple] = useState(true)
@@ -413,62 +414,51 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
   // ---- keyboard -----------------------------------------------------------------------------------
 
   useEffect(() => {
+    const run: Record<ActionId, () => void> = {
+      play: () => player.toggle(),
+      shuttleBack: () => player.shuttle(-1),
+      stop: () => player.pause(),
+      shuttleForward: () => player.shuttle(1),
+      frameBack: () => player.step(-frame),
+      frameForward: () => player.step(frame),
+      framesBack: () => player.step(-5 * frame),
+      framesForward: () => player.step(5 * frame),
+      prevEdit: () => goToEdit(-1),
+      nextEdit: () => goToEdit(1),
+      start: () => player.seek(0),
+      end: () => player.seek(store.duration),
+      selectTool: () => setTool('select'),
+      razorTool: () => setTool('razor'),
+      split,
+      markIn: () => mark('in'),
+      markOut: () => mark('out'),
+      trimStart: () => trim('start'),
+      trimEnd: () => trim('end'),
+      delete: () => remove(),
+      deleteOther: () => remove(true),
+      duplicate,
+      selectAll: () => store.select(new Set(store.project.clips.map((c) => c.id))),
+      clear: () => {
+        if (store.getState().selection.size) store.select(new Set())
+        else store.setMarks({ in: null, out: null })
+      },
+      undo: () => store.undo(),
+      redo: () => store.redo(),
+      marker,
+      snapping: () => setSnapping((on) => !on),
+      zoomIn: () => timeline.current?.zoomBy(1.5),
+      zoomOut: () => timeline.current?.zoomBy(1 / 1.5),
+      zoomFit: () => timeline.current?.zoomFit(),
+      help: () => setShowKeys(true),
+    }
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement
       if (target.closest('input:not([type="range"]), textarea, [contenteditable], dialog')) return
-      const cmd = e.metaKey || e.ctrlKey
-      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
-      if (cmd) {
-        const run: Record<string, () => void> = {
-          z: () => (e.shiftKey ? store.redo() : store.undo()),
-          y: () => store.redo(),
-          k: split,
-          d: duplicate,
-          a: () => store.select(new Set(store.project.clips.map((c) => c.id))),
-        }
-        if (run[key]) {
-          e.preventDefault()
-          run[key]()
-        }
-        return
-      }
-      if (e.altKey) return
-      const run: Record<string, () => void> = {
-        ' ': () => player.toggle(),
-        j: () => player.shuttle(-1),
-        k: () => player.pause(),
-        l: () => player.shuttle(1),
-        v: () => setTool('select'),
-        c: () => setTool('razor'),
-        b: () => setTool('razor'),
-        s: () => setSnapping((on) => !on),
-        i: () => mark('in'),
-        o: () => mark('out'),
-        q: () => trim('start'),
-        w: () => trim('end'),
-        m: marker,
-        ArrowLeft: () => player.step(e.shiftKey ? -5 * frame : -frame),
-        ArrowRight: () => player.step(e.shiftKey ? 5 * frame : frame),
-        ArrowUp: () => goToEdit(-1),
-        ArrowDown: () => goToEdit(1),
-        Home: () => player.seek(0),
-        End: () => player.seek(store.duration),
-        Delete: () => remove(e.shiftKey),
-        Backspace: () => remove(e.shiftKey),
-        Escape: () => {
-          if (store.getState().selection.size) store.select(new Set())
-          else store.setMarks({ in: null, out: null })
-        },
-        '+': () => timeline.current?.zoomBy(1.5),
-        '=': () => timeline.current?.zoomBy(1.5),
-        '-': () => timeline.current?.zoomBy(1 / 1.5),
-        '\\': () => timeline.current?.zoomFit(),
-        '?': () => setShowKeys(true),
-      }
-      if (run[key]) {
-        e.preventDefault()
-        run[key]()
-      }
+      const combo = comboOf(e)
+      const action = combo ? keymap.actionOf(combo) : undefined
+      if (!action) return
+      e.preventDefault()
+      run[action]()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -497,17 +487,15 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
       <header className="adv-bar">
         <Wordmark />
         <input className="adv-name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" spellCheck={false} />
+        <ModeSwitch mode="advanced" onChange={toSimple} disabled={exporting} />
         <div className="bar-actions">
-          <button type="button" className="btn btn-mode is-on" onClick={toSimple} aria-pressed="true" disabled={exporting} title="Back to the simple editor">
-            <PanelsIcon /> Advanced
-          </button>
-          <button type="button" className="btn btn-icon" onClick={() => store.undo()} disabled={!state.canUndo} title={`Undo (${mod}Z)`} aria-label="Undo">
+          <button type="button" className="btn btn-icon" onClick={() => store.undo()} disabled={!state.canUndo} data-tip={withKey('undo', 'undo')} aria-label="Undo">
             <UndoIcon />
           </button>
-          <button type="button" className="btn btn-icon" onClick={() => store.redo()} disabled={!state.canRedo} title={`Redo (${mod}⇧Z)`} aria-label="Redo">
+          <button type="button" className="btn btn-icon" onClick={() => store.redo()} disabled={!state.canRedo} data-tip={withKey('redo', 'redo')} aria-label="Redo">
             <UndoIcon flip />
           </button>
-          <button type="button" className="btn btn-icon adv-keys" onClick={() => setShowKeys(true)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+          <button type="button" className="btn btn-icon adv-keys" onClick={() => setShowKeys(true)} data-tip={withKey('keyboard shortcuts', 'help')} aria-label="Keyboard shortcuts">
             <KeyboardIcon />
           </button>
           {simpleCuts ? (
@@ -536,13 +524,13 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
           <div className="adv-transport">
             <span className="adv-time" ref={timeEl} aria-live="off" />
             <div className="adv-transport-mid">
-              <button type="button" className="btn btn-icon btn-quiet" onClick={() => player.step(-frame)} title="One frame back (←)" aria-label="One frame back">
+              <button type="button" className="btn btn-icon btn-quiet" onClick={() => player.step(-frame)} data-tip={withKey('one frame back', 'frameBack')} aria-label="One frame back">
                 <StepIcon />
               </button>
-              <button type="button" className="btn btn-play" onClick={() => player.toggle()} aria-label={playing ? 'Pause (Space)' : 'Play (Space)'}>
+              <button type="button" className="btn btn-play" onClick={() => player.toggle()} aria-label={playing ? 'Pause' : 'Play'} data-tip={withKey(playing ? 'pause' : 'play', 'play')}>
                 {playing ? <PauseIcon /> : <PlayIcon />}
               </button>
-              <button type="button" className="btn btn-icon btn-quiet" onClick={() => player.step(frame)} title="One frame forward (→)" aria-label="One frame forward">
+              <button type="button" className="btn btn-icon btn-quiet" onClick={() => player.step(frame)} data-tip={withKey('one frame forward', 'frameForward')} aria-label="One frame forward">
                 <StepIcon flip />
               </button>
               {shuttle !== 0 && shuttle !== 1 && <span className="shuttle">{shuttle < 0 ? `−${-shuttle}×` : `${shuttle}×`}</span>}
@@ -553,7 +541,7 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
                 type="button"
                 className="btn btn-icon btn-quiet"
                 onClick={() => (document.fullscreenElement ? document.exitFullscreen() : screen.current?.requestFullscreen())}
-                title="Full screen"
+                data-tip="full screen"
                 aria-label="Full screen"
               >
                 <FullscreenIcon />
@@ -579,42 +567,42 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
       <section className="adv-panel adv-timeline" aria-label="Timeline">
         <div className="adv-tools">
           <div className="adv-tool-group" role="group" aria-label="Tools">
-            <ToolButton on={tool === 'select'} onClick={() => setTool('select')} label="Selection tool (V)">
+            <ToolButton on={tool === 'select'} onClick={() => setTool('select')} label="selection" action="selectTool">
               <PointerIcon />
             </ToolButton>
-            <ToolButton on={tool === 'razor'} onClick={() => setTool('razor')} label="Razor tool (C): click a clip to cut it, Shift+click to cut every track">
+            <ToolButton on={tool === 'razor'} onClick={() => setTool('razor')} label="razor: click a clip to cut it, ⇧ for every track" action="razorTool">
               <RazorIcon />
             </ToolButton>
             <span className="tool-sep" />
-            <ToolButton onClick={split} label={`Split at the playhead (${mod}K)`}>
+            <ToolButton onClick={split} label="split at the playhead" action="split">
               <ScissorsIcon />
             </ToolButton>
-            <ToolButton onClick={() => trim('start')} label="Trim the start up to the playhead (Q)">
+            <ToolButton onClick={() => trim('start')} label="trim the start up to the playhead" action="trimStart">
               <TrimIcon />
             </ToolButton>
-            <ToolButton onClick={() => trim('end')} label="Trim the end from the playhead (W)">
+            <ToolButton onClick={() => trim('end')} label="trim the end from the playhead" action="trimEnd">
               <TrimIcon end />
             </ToolButton>
-            <ToolButton onClick={duplicate} disabled={!hasSelection} label={`Duplicate (${mod}D)`}>
+            <ToolButton onClick={duplicate} disabled={!hasSelection} label="duplicate" action="duplicate">
               <DuplicateIcon />
             </ToolButton>
-            <ToolButton onClick={() => remove()} disabled={!hasSelection && state.marks.in === null && state.marks.out === null} label="Delete (⌫). With Shift, the other way round: keep or close the gap" danger>
+            <ToolButton onClick={() => remove()} disabled={!hasSelection && state.marks.in === null && state.marks.out === null} label="delete" action="delete" danger>
               <TrashIcon />
             </ToolButton>
             <span className="tool-sep" />
-            <ToolButton onClick={marker} label="Add a marker (M)">
+            <ToolButton onClick={marker} label="marker" action="marker">
               <MarkerIcon />
             </ToolButton>
           </div>
           <div className="adv-tool-group is-end" role="group" aria-label="Timeline options">
-            <ToolButton on={snapping} onClick={() => setSnapping((on) => !on)} label="Snapping (S)">
+            <ToolButton on={snapping} onClick={() => setSnapping((on) => !on)} label="snapping" action="snapping">
               <MagnetIcon />
             </ToolButton>
-            <ToolButton on={ripple} onClick={() => setRipple((on) => !on)} label="Close the gap when deleting">
+            <ToolButton on={ripple} onClick={() => setRipple((on) => !on)} label="close the gap when deleting">
               <RippleIcon />
             </ToolButton>
             <span className="tool-sep" />
-            <button type="button" className="btn btn-icon btn-quiet" onClick={() => timeline.current?.zoomBy(1 / 1.5)} aria-label="Zoom out (−)" title="Zoom out (−)">
+            <button type="button" className="btn btn-icon btn-quiet" onClick={() => timeline.current?.zoomBy(1 / 1.5)} aria-label="Zoom out" data-tip={withKey('zoom out', 'zoomOut')}>
               −
             </button>
             <input
@@ -626,10 +614,10 @@ export function AdvancedEditor({ initial, extra, onSimple }: Props) {
               onChange={(e) => timeline.current?.setZoomLevel(Number(e.target.value) / 1000)}
               aria-label="Zoom"
             />
-            <button type="button" className="btn btn-icon btn-quiet" onClick={() => timeline.current?.zoomBy(1.5)} aria-label="Zoom in (+)" title="Zoom in (+)">
+            <button type="button" className="btn btn-icon btn-quiet" onClick={() => timeline.current?.zoomBy(1.5)} aria-label="Zoom in" data-tip={withKey('zoom in', 'zoomIn')}>
               +
             </button>
-            <button type="button" className="btn btn-icon btn-quiet" onClick={() => timeline.current?.zoomFit()} aria-label="Show everything (\)" title="Show everything (\)">
+            <button type="button" className="btn btn-icon btn-quiet" onClick={() => timeline.current?.zoomFit()} aria-label="Show everything" data-tip={withKey('show everything', 'zoomFit')}>
               <FitIcon />
             </button>
           </div>
@@ -665,7 +653,7 @@ function RailButton({ tab, current, onPick, label, icon, soon = false }: { tab: 
       onClick={() => !soon && onPick(tab)}
       aria-pressed={current === tab}
       aria-disabled={soon}
-      title={soon ? `${label}: coming soon` : label}
+      data-tip={soon ? `${label.toLowerCase()} · coming soon` : label.toLowerCase()}
     >
       {icon}
       <span>{label}</span>
@@ -673,10 +661,10 @@ function RailButton({ tab, current, onPick, label, icon, soon = false }: { tab: 
   )
 }
 
-function ToolButton({ on, onClick, label, disabled, danger, children }: { on?: boolean; onClick: () => void; label: string; disabled?: boolean; danger?: boolean; children: React.ReactNode }) {
+function ToolButton({ on, onClick, label, action, disabled, danger, children }: { on?: boolean; onClick: () => void; label: string; action?: ActionId; disabled?: boolean; danger?: boolean; children: React.ReactNode }) {
   const cls = ['btn', 'btn-icon', on ? 'is-on' : 'btn-quiet', danger ? 'btn-danger' : ''].filter(Boolean).join(' ')
   return (
-    <button type="button" className={cls} onClick={onClick} disabled={disabled} aria-pressed={on} title={label} aria-label={label}>
+    <button type="button" className={cls} onClick={onClick} disabled={disabled} aria-pressed={on} data-tip={action ? withKey(label, action) : label} aria-label={label}>
       {children}
     </button>
   )

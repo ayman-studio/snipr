@@ -1014,3 +1014,51 @@ button {
     animation-duration: 0s !important;
   }
 }
+
+/* ---- Tips: a small tag that follows the pointer over buttons (src/ui/Tips.tsx) --------------------- */
+
+.tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 320px;
+  padding: 4px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: #0d0d0d;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  font: 500 11px / 1.4 var(--mono);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.tip.is-on {
+  opacity: 1;
+}
+
+.tip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tip kbd {
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: #1a1a1a;
+  color: var(--muted);
+  font: inherit;
+  text-align: center;
+}
+
+.tip span + kbd {
+  margin-left: 4px;
+}

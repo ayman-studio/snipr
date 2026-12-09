@@ -1,93 +1,118 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ACTIONS, type ActionId, comboOf, keyCaps, keymap } from './keymap'
 
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
-const mod = isMac ? '⌘' : 'Ctrl'
+const GROUPS = ['playback', 'editing', 'timeline'] as const
 
-/** The keyboard of the advanced editor: the keys of professional editing software, so nothing to relearn. */
-const GROUPS: { title: string; keys: [string[], string][] }[] = [
-  {
-    title: 'playback',
-    keys: [
-      [['Space'], 'play / pause'],
-      [['J'], 'play backwards, again to go faster'],
-      [['K'], 'stop'],
-      [['L'], 'play, again to go faster'],
-      [['←', '→'], 'one frame'],
-      [['⇧', '←', '→'], 'five frames'],
-      [['↑', '↓'], 'previous / next cut'],
-      [['Home', 'End'], 'start / end'],
-    ],
-  },
-  {
-    title: 'editing',
-    keys: [
-      [['V'], 'selection tool'],
-      [['C'], 'razor tool'],
-      [[mod, 'K'], 'cut at the playhead'],
-      [['I', 'O'], 'mark in / out'],
-      [['Q'], 'trim the start of the clip to the playhead'],
-      [['W'], 'trim the end of the clip to the playhead'],
-      [['Del'], 'delete the selection, or between in and out'],
-      [['⇧', 'Del'], 'delete, the other way round for the gap'],
-      [[mod, 'D'], 'duplicate'],
-      [[mod, 'A'], 'select everything'],
-      [['Esc'], 'clear the selection, then the marks'],
-      [[mod, 'Z'], 'undo'],
-      [[mod, '⇧', 'Z'], 'redo'],
-    ],
-  },
-  {
-    title: 'timeline',
-    keys: [
-      [['M'], 'marker'],
-      [['S'], 'snapping on / off'],
-      [['+', '−'], 'zoom in / out'],
-      [['\\'], 'show everything'],
-      [['?'], 'this list'],
-    ],
-  },
-]
-
+/** The keyboard of the advanced editor. Click a key to give the action another one. */
 export function Shortcuts({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const bindings = useSyncExternalStore(keymap.subscribe, keymap.snapshot)
+  const [listening, setListening] = useState<ActionId | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+
   useEffect(() => {
     dialog.current?.showModal()
   }, [])
+
+  // While waiting for a new key, the next key pressed is taken (Esc cancels).
+  useEffect(() => {
+    if (!listening) {
+      // The browser's own Esc can be swallowed after keys were taken: close it ourselves.
+      const esc = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return
+        e.preventDefault()
+        dialog.current?.close()
+      }
+      window.addEventListener('keydown', esc, true)
+      return () => window.removeEventListener('keydown', esc, true)
+    }
+    const take = (e: KeyboardEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.key === 'Escape') {
+        setListening(null)
+        return
+      }
+      const combo = comboOf(e)
+      if (!combo) return
+      const previous = keymap.rebind(listening, combo)
+      const label = (id: ActionId) => ACTIONS.find((a) => a.id === id)!.label
+      setNote(previous ? `${keyCaps(combo).join('+')} was on “${label(previous)}”: that one has no key now.` : null)
+      setListening(null)
+    }
+    window.addEventListener('keydown', take, true)
+    return () => window.removeEventListener('keydown', take, true)
+  }, [listening])
 
   return (
     <dialog
       ref={dialog}
       className="shortcuts"
       onClose={onClose}
+      onCancel={(e) => {
+        // Esc while choosing a key cancels the choice, not the window.
+        if (listening) e.preventDefault()
+      }}
       onClick={(e) => {
-        // A click on the backdrop closes it.
         if (e.target === dialog.current) dialog.current?.close()
       }}
     >
       <div className="shortcuts-body">
-        <h2>keyboard</h2>
+        <header className="shortcuts-head">
+          <h2>keyboard</h2>
+          <p>Click a key to change it.</p>
+        </header>
         <div className="shortcuts-groups">
           {GROUPS.map((group) => (
-            <section key={group.title}>
-              <h3>{group.title}</h3>
+            <section key={group}>
+              <h3>{group}</h3>
               <dl>
-                {group.keys.map(([keys, what]) => (
-                  <div key={what}>
+                {ACTIONS.filter((a) => a.group === group).map((a) => (
+                  <div key={a.id}>
                     <dt>
-                      {keys.map((k) => (
-                        <kbd key={k}>{k}</kbd>
-                      ))}
+                      <button
+                        type="button"
+                        className={listening === a.id ? 'shortcut-key is-listening' : keymap.isDefault(a.id) ? 'shortcut-key' : 'shortcut-key is-custom'}
+                        onClick={() => {
+                          setNote(null)
+                          setListening(listening === a.id ? null : a.id)
+                        }}
+                        aria-label={`Change the key for ${a.label}`}
+                      >
+                        {listening === a.id ? (
+                          <span className="shortcut-wait">press a key</span>
+                        ) : bindings[a.id].length ? (
+                          keyCaps(bindings[a.id][0]).map((k, i) => <kbd key={i}>{k}</kbd>)
+                        ) : (
+                          <span className="shortcut-wait">none</span>
+                        )}
+                      </button>
                     </dt>
-                    <dd>{what}</dd>
+                    <dd>{a.label}</dd>
                   </div>
                 ))}
               </dl>
             </section>
           ))}
         </div>
-        <button type="button" className="btn" onClick={() => dialog.current?.close()}>
-          Close
-        </button>
+        <footer className="shortcuts-foot">
+          <span className="shortcuts-note" role="status">
+            {note}
+          </span>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => {
+              keymap.reset()
+              setNote(null)
+            }}
+          >
+            Reset all
+          </button>
+          <button type="button" className="btn" onClick={() => dialog.current?.close()}>
+            Close
+          </button>
+        </footer>
       </div>
     </dialog>
   )

@@ -82,18 +82,18 @@ export function AssetsPanel({ sources, used, filter, onImport, onAdd, onRemove }
               }}
               onDragEnd={() => setDraggedSource(null)}
               onDoubleClick={() => !s.loading && !s.error && onAdd(s)}
-              title={s.error ?? `${s.file.name}. Drag it to the timeline, or double-click to add it at the playhead.`}
+              data-tip={s.error ?? 'drag to the timeline · double-click to add at the playhead'}
             >
               <div className="adv-tile-thumb">
                 <SourceThumb source={s} />
                 {!s.loading && !s.error && s.kind !== 'image' && <span className="adv-tile-time">{timecode(s.media.info.duration)}</span>}
                 {!s.loading && !s.error && (
-                  <button type="button" className="adv-tile-add" onClick={() => onAdd(s)} aria-label={`Add ${s.file.name} at the playhead`} title="Add at the playhead">
+                  <button type="button" className="adv-tile-add" onClick={() => onAdd(s)} aria-label={`Add ${s.file.name} at the playhead`} data-tip="add at the playhead">
                     <PlusIcon />
                   </button>
                 )}
                 {!used.has(s.id) && (
-                  <button type="button" className="adv-tile-remove" onClick={() => onRemove(s)} aria-label={`Remove ${s.file.name}`} title="Remove from the project">
+                  <button type="button" className="adv-tile-remove" onClick={() => onRemove(s)} aria-label={`Remove ${s.file.name}`} data-tip="remove from the project">
                     <CloseIcon size={12} />
                   </button>
                 )}

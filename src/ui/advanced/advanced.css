@@ -4,20 +4,60 @@
   selected clips, like everywhere else.
 */
 
-.btn-mode svg {
-  color: var(--muted);
+/* Simple or advanced: a two-button switch in the middle of the top bar, in both editors. */
+.bar,
+.adv-bar {
+  position: relative;
 }
 
-/* The mode button stays quiet when on: a brighter outline, so it doesn't compete with Export. */
-.btn.btn-mode.is-on,
-.btn.btn-mode.is-on:hover:not(:disabled) {
-  background: var(--panel-hover);
-  border-color: var(--muted);
+.mode-switch {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+}
+
+.mode-switch button {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--subtle);
+  font: 500 12.5px var(--mono);
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.mode-switch button:hover:not(:disabled) {
   color: var(--text);
 }
 
-.btn.btn-mode.is-on svg {
-  color: var(--text);
+.mode-switch button.is-on {
+  background: var(--text);
+  color: #000;
+}
+
+.mode-switch button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+@media (max-width: 900px) {
+  .mode-switch {
+    position: static;
+    transform: none;
+    margin-left: auto;
+  }
+
+  .mode-switch + .bar-actions {
+    margin-left: 0;
+  }
 }
 
 /* A tool or an option that is on: white on black turns black on white, no colour needed. */
@@ -644,6 +684,34 @@
   font: 500 11px var(--mono);
 }
 
+.ptl-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 8px;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.ptl-resize::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line-strong);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.ptl-track-head:hover .ptl-resize::after,
+.ptl-resize:active::after {
+  opacity: 1;
+}
+
 .ptl-toggle {
   display: grid;
   place-items: center;
@@ -767,7 +835,7 @@
 
 .shortcuts dl > div {
   display: grid;
-  grid-template-columns: 100px minmax(0, 1fr);
+  grid-template-columns: 116px minmax(0, 1fr);
   align-items: baseline;
   gap: 10px;
 }
@@ -793,8 +861,70 @@
   text-align: center;
 }
 
-.shortcuts .btn {
-  justify-self: end;
+.shortcuts-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.shortcuts-head p {
+  margin: 0;
+  color: var(--subtle);
+  font-size: 13px;
+}
+
+.shortcut-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 26px;
+  padding: 2px 4px;
+  border: 1px dashed transparent;
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.shortcut-key:hover {
+  border-color: var(--line-strong);
+}
+
+.shortcut-key.is-custom kbd {
+  border-color: var(--muted);
+}
+
+.shortcut-key.is-listening {
+  border: 1px solid var(--accent);
+}
+
+.shortcut-wait {
+  padding: 0 4px;
+  color: var(--muted);
+  font: 500 11px var(--mono);
+}
+
+.shortcut-key.is-listening .shortcut-wait {
+  color: var(--text);
+  animation: shortcut-blink 1s steps(2) infinite;
+}
+
+@keyframes shortcut-blink {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.shortcuts-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shortcuts-note {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 
 /* ---- Narrow windows: the side panels fold away, the tracks stay ------------------------------------ */
@@ -835,10 +965,7 @@
     display: none;
   }
 
-  .btn.btn-mode {
-    width: 36px;
-    padding: 0;
-    font-size: 0;
-    gap: 0;
+  .mode-switch button {
+    padding: 0 9px;
   }
 }

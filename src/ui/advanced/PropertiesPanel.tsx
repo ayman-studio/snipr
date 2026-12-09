@@ -128,7 +128,7 @@ export function PropertiesPanel({ project, sources, selection, fps, size, onVolu
 
         <div className="adv-props-actions">
           {linked && (
-            <button type="button" className="btn btn-small" onClick={() => onUnlink(selection)} title="Move and cut the picture and the sound separately">
+            <button type="button" className="btn btn-small" onClick={() => onUnlink(selection)} data-tip="move and cut the picture and the sound separately">
               <LinkIcon broken /> Unlink sound
             </button>
           )}

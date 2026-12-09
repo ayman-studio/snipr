@@ -6,7 +6,8 @@ import { EditorStore, fileKey } from '../core/store'
 import './advanced/advanced.css'
 import { ExportControl } from './ExportControl'
 import { timecode } from './format'
-import { PanelsIcon, PauseIcon, PlayIcon, ScissorsIcon, TrashIcon, UndoIcon } from './icons'
+import { PauseIcon, PlayIcon, ScissorsIcon, TrashIcon, UndoIcon } from './icons'
+import { ModeSwitch } from './ModeSwitch'
 import { Timeline, type TimelineHandle } from './Timeline'
 import { Wordmark } from './Wordmark'
 
@@ -207,7 +208,7 @@ export function Editor({ file, url, media, onOpen, initialClips, onAdvanced }: P
     <div className="editor">
       <header className="bar">
         <Wordmark />
-        <button type="button" className="file-name" onClick={() => fileInput.current?.click()} title="Open another video" disabled={exporting}>
+        <button type="button" className="file-name" onClick={() => fileInput.current?.click()} data-tip="open another video" disabled={exporting}>
           {file.name}
         </button>
         <input
@@ -221,14 +222,12 @@ export function Editor({ file, url, media, onOpen, initialClips, onAdvanced }: P
             e.target.value = ''
           }}
         />
+        <ModeSwitch mode="simple" onChange={() => onAdvanced(state.clips)} disabled={exporting} />
         <div className="bar-actions">
-          <button type="button" className="btn btn-mode" onClick={() => onAdvanced(state.clips)} disabled={exporting} title="Several files, tracks, tools and the editing keyboard">
-            <PanelsIcon /> Advanced
-          </button>
-          <button type="button" className="btn btn-icon" onClick={() => store.undo()} disabled={!state.canUndo} title={`Undo (${mod}Z)`} aria-label="Undo">
+          <button type="button" className="btn btn-icon" onClick={() => store.undo()} disabled={!state.canUndo} data-tip={`undo (${mod}Z)`} aria-label="Undo">
             <UndoIcon />
           </button>
-          <button type="button" className="btn btn-icon" onClick={() => store.redo()} disabled={!state.canRedo} title={`Redo (${mod}⇧Z)`} aria-label="Redo">
+          <button type="button" className="btn btn-icon" onClick={() => store.redo()} disabled={!state.canRedo} data-tip={`redo (${mod}⇧Z)`} aria-label="Redo">
             <UndoIcon flip />
           </button>
           <ExportControl
@@ -253,10 +252,10 @@ export function Editor({ file, url, media, onOpen, initialClips, onAdvanced }: P
         </button>
         <span className="time" ref={timeEl} aria-live="off" />
         <div className="tools">
-          <button type="button" className="btn" onClick={split} title="Split at the playhead (S)">
+          <button type="button" className="btn" onClick={split} data-tip="split at the playhead (S)">
             <ScissorsIcon /> Split
           </button>
-          <button type="button" className="btn btn-danger" onClick={remove} disabled={!hasSelection} title="Delete the selection (⌫)">
+          <button type="button" className="btn btn-danger" onClick={remove} disabled={!hasSelection} data-tip="delete the selection (⌫)">
             <TrashIcon /> Delete
           </button>
         </div>

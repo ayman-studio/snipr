@@ -8,6 +8,9 @@ export const AUDIO_H = 42
 export const ROW_GAP = 4
 /** Space between the video tracks and the audio tracks. */
 export const DIVIDER = 12
+/** Limits when a track is made taller or shorter by dragging the bottom of its header. */
+export const MIN_TRACK_H = 26
+export const MAX_TRACK_H = 180
 export const TOP_PAD = 8
 /** Where time 0 is drawn, from the left edge of the tracks. */
 export const PAD_L = 16
@@ -22,13 +25,14 @@ export interface Row {
   locked: boolean
 }
 
-export function layoutRows(p: Project): Row[] {
+/** `heights`: tracks the user made taller or shorter, by track id. */
+export function layoutRows(p: Project, heights?: ReadonlyMap<number, number>): Row[] {
   const rows: Row[] = []
   let y = TOP_PAD
   let prev: TrackKind | null = null
   for (const t of p.tracks) {
     if (prev === 'video' && t.kind === 'audio') y += DIVIDER - ROW_GAP
-    const h = t.kind === 'video' ? VIDEO_H : AUDIO_H
+    const h = heights?.get(t.id) ?? (t.kind === 'video' ? VIDEO_H : AUDIO_H)
     rows.push({ id: t.id, kind: t.kind, name: trackName(p, t.id), y, h, off: t.off, locked: t.locked })
     y += h + ROW_GAP
     prev = t.kind

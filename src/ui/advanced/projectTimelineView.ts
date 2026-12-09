@@ -70,6 +70,7 @@ export class ProjectTimelineView {
   private opts: ViewOptions = { tool: 'select', snapping: true, fps: 30 }
   private pps = 40
   private rows: Row[] = []
+  private heights: ReadonlyMap<number, number> = new Map()
   private dirty = true
   private raf = 0
   private hover: { x: number; y: number } | null = null
@@ -139,17 +140,35 @@ export class ProjectTimelineView {
     this.updateCursor()
   }
 
+  /** Track heights changed by the user. */
+  setHeights(heights: ReadonlyMap<number, number>): void {
+    this.heights = heights
+    this.sync()
+  }
+
+  /** Scrolls the tracks up or down (the wheel over the track headers). */
+  scrollTracks(dy: number): void {
+    this.scroller.scrollTop += dy
+  }
+
   get zoomLevel(): number {
     return Math.log(this.pps / MIN_PPS) / Math.log(MAX_PPS / MIN_PPS)
   }
 
-  /** Zoom slider: 0 to 1, on a log scale. Keeps the playhead where it is on screen. */
+  /** Zoom slider: 0 to 1, on a log scale. Zooms around the playhead. */
   setZoomLevel(level: number): void {
-    this.zoomTo(MIN_PPS * Math.pow(MAX_PPS / MIN_PPS, Math.min(1, Math.max(0, level))), this.timeToX(this.player.time) - this.scroller.scrollLeft)
+    this.zoomAroundPlayhead(MIN_PPS * Math.pow(MAX_PPS / MIN_PPS, Math.min(1, Math.max(0, level))))
   }
 
   zoomBy(factor: number): void {
-    this.zoomTo(this.pps * factor, this.timeToX(this.player.time) - this.scroller.scrollLeft)
+    this.zoomAroundPlayhead(this.pps * factor)
+  }
+
+  /** Keeps the playhead where it is on screen; brings it to the middle when it was out of view. */
+  private zoomAroundPlayhead(pps: number): void {
+    const w = this.scroller.clientWidth
+    const x = this.timeToX(this.player.time) - this.scroller.scrollLeft
+    this.zoomTo(pps, x >= 0 && x <= w ? x : w / 2, this.player.time)
   }
 
   zoomFit(): void {
@@ -177,7 +196,7 @@ export class ProjectTimelineView {
 
   private sync(): void {
     const { project, sources } = this.store.getState()
-    this.rows = layoutRows(project)
+    this.rows = layoutRows(project, this.heights)
     // Redraw when a file learns something new (thumbnails, waveform).
     const ids = new Set(sources.map((s) => s.id))
     for (const [id, u] of this.watched) {
@@ -193,8 +212,9 @@ export class ProjectTimelineView {
     this.dirty = true
   }
 
-  private zoomTo(pps: number, anchorX: number): void {
-    const t = this.xToTime(this.scroller.scrollLeft + anchorX)
+  /** Zooms so that time `t` (by default the one under `anchorX`) stays at `anchorX` on screen. */
+  private zoomTo(pps: number, anchorX: number, at?: number): void {
+    const t = at ?? this.xToTime(this.scroller.scrollLeft + anchorX)
     this.pps = Math.min(MAX_PPS, Math.max(MIN_PPS, pps))
     this.updateSpacer()
     this.scroller.scrollLeft = Math.max(0, this.timeToX(t) - anchorX)
@@ -657,7 +677,7 @@ export class ProjectTimelineView {
       const best = this.opts.snapping ? this.nearestSnap(sel.flatMap((c) => [c.at + dt, clipEnd(c) + dt]), moving) : null
       if (best) dt += best.delta
       this.snapAt = best ? best.at : null
-      const rows = layoutRows(base)
+      const rows = layoutRows(base, this.heights)
       const from = rows.find((r) => r.id === g.clip.track)!
       const sameKind = rows.filter((r) => r.kind === from.kind)
       const cy = y + this.scroller.scrollTop
@@ -708,9 +728,9 @@ export class ProjectTimelineView {
 
   private onWheel = (e: WheelEvent) => {
     if (e.ctrlKey || e.metaKey) {
+      // Zooms around the playhead, not the pointer: what you are working on stays in place.
       e.preventDefault()
-      const { x } = this.local(e)
-      this.zoomTo(this.pps * Math.exp(-e.deltaY * 0.0025), x)
+      this.zoomAroundPlayhead(this.pps * Math.exp(-e.deltaY * 0.0025))
       return
     }
     // A plain wheel scrolls through time (like CapCut); Shift or a trackpad's sideways swipe too.

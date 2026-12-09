@@ -5,6 +5,7 @@ import { analyze } from './media/client'
 import { AdvancedEditor, type SimpleHandoff } from './ui/advanced/AdvancedEditor'
 import { DropScreen } from './ui/DropScreen'
 import { Editor } from './ui/Editor'
+import { Tips } from './ui/Tips'
 import { THUMB_HEIGHT_PX } from './ui/Timeline'
 
 type Phase =
@@ -32,6 +33,15 @@ function readAdvanced(): boolean {
 }
 
 export function App() {
+  return (
+    <>
+      <Screens />
+      <Tips />
+    </>
+  )
+}
+
+function Screens() {
   const [phase, setPhase] = useState<Phase>({ kind: 'empty' })
   const [advanced, setAdvanced] = useState(readAdvanced)
   const stopAnalysis = useRef<(() => void) | null>(null)

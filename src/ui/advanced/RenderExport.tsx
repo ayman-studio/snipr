@@ -87,7 +87,7 @@ export function RenderExport({ project, sources, name, size, fps, onBusyChange, 
       className="btn btn-primary"
       onClick={run}
       disabled={!canEncode || project.clips.length === 0}
-      title={canEncode ? `MP4, ${size.width}×${size.height}, ${Math.round(fps)} fps. Several files are mixed, so the video is rendered again.` : 'This browser can’t render video. Try Chrome, Edge or Safari.'}
+      data-tip={canEncode ? `mp4 · ${size.width}×${size.height} · ${Math.round(fps)} fps · rendered again, several files are mixed` : 'this browser can’t render video: try Chrome, Edge or Safari'}
     >
       Export
     </button>
