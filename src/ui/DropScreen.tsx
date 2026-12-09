@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef } from 'react'
+import { Fragment, lazy, Suspense, useRef } from 'react'
 import { InfoBar } from './InfoBar'
 import { Wordmark } from './Wordmark'
 
@@ -97,12 +97,12 @@ export function DropScreen({ loading, error, onOpen }: Props) {
           </Suspense>
         </div>
         <h1 className="hero-title">
-          the most effortless video editor
-          <span className="hero-title-muted"> on the web.</span>
+          {words('the most effortless video editor', 0)}{' '}
+          <span className="hero-title-muted">{words('on the web.', 5)}</span>
         </h1>
         <ul className="tags" aria-label="What you get">
-          {TAGS.map((tag) => (
-            <li key={tag.label}>
+          {TAGS.map((tag, i) => (
+            <li key={tag.label} style={{ '--i': i } as React.CSSProperties}>
               <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d={tag.icon} />
               </svg>
@@ -197,4 +197,16 @@ function UploadIcon() {
       <path d="M4 14.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5" />
     </svg>
   )
+}
+
+/** The words of the headline, each in its own span so they can come in one after the other. */
+function words(text: string, first: number) {
+  return text.split(' ').map((w, i) => (
+    <Fragment key={i}>
+      {i > 0 && ' '}
+      <span className="hero-word" style={{ '--i': first + i } as React.CSSProperties}>
+        {w}
+      </span>
+    </Fragment>
+  ))
 }

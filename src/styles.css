@@ -1279,3 +1279,109 @@ dialog.shortcuts[open]::backdrop {
     animation: none;
   }
 }
+
+/* ---- Intro of the home page ------------------------------------------------------------------- */
+/* On arrival, things come in one after the other instead of all at once: the bar, the headline word
+   by word, the tags, the sentence, then the import box, all within a second (the box takes a drop at
+   any time). Only "backwards" fill: once done, nothing is held, hovers work as before. */
+
+.home > .bar > * {
+  animation: intro-down 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s backwards;
+}
+
+.hero-bg {
+  animation: intro-fade 1.2s ease-out backwards;
+}
+
+.hero-word {
+  display: inline-block;
+  animation: intro-word 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(0.12s + var(--i) * 0.055s);
+}
+
+.tags li {
+  animation: intro-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(0.5s + var(--i) * 0.04s);
+}
+
+.hero-sub {
+  animation: intro-up 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.7s backwards;
+}
+
+.drop-box {
+  animation: intro-box 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.78s backwards;
+}
+
+.home .info-bar {
+  animation: intro-fade 0.6s ease-out 0.95s backwards;
+}
+
+@keyframes intro-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes intro-down {
+  from {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+
+@keyframes intro-up {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+@keyframes intro-word {
+  from {
+    opacity: 0;
+    translate: 0 0.35em;
+    filter: blur(8px);
+  }
+}
+
+@keyframes intro-box {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+    scale: 0.98;
+  }
+}
+
+/* Below the hero: blocks come in as they are scrolled into view (HomeSections.tsx sets data-reveal). */
+[data-reveal]:not(.is-in) {
+  opacity: 0;
+}
+
+[data-reveal].is-in {
+  animation: reveal 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--reveal-i, 0) * 0.08s);
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    translate: 0 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home > .bar > *,
+  .hero-bg,
+  .hero-word,
+  .tags li,
+  .hero-sub,
+  .drop-box,
+  .home .info-bar,
+  [data-reveal].is-in {
+    animation: none;
+  }
+
+  [data-reveal]:not(.is-in) {
+    opacity: 1;
+  }
+}

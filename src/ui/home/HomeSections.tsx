@@ -145,6 +145,39 @@ export default function HomeSections({ onPick }: Props) {
     return () => home.removeEventListener('scroll', check)
   }, [])
 
+  // Below the hero, each block comes in as it is scrolled into view (cards one after the other).
+  useEffect(() => {
+    const home = sections.current?.closest<HTMLElement>('.home')
+    if (!home || !('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const targets: HTMLElement[] = []
+    for (const section of home.querySelectorAll<HTMLElement>('.hs-section')) {
+      for (const el of Array.from(section.children) as HTMLElement[]) {
+        if (el.matches('.hs-grid3, .hs-grid2, .hs-flow, .hs-faq, .hs-stats')) {
+          ;(Array.from(el.children) as HTMLElement[]).forEach((child, i) => {
+            child.style.setProperty('--reveal-i', String(i))
+            targets.push(child)
+          })
+        } else targets.push(el)
+      }
+    }
+    targets.push(...home.querySelectorAll<HTMLElement>('.hs-ruler, .hs-footer-grid'))
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue
+          e.target.classList.add('is-in')
+          io.unobserve(e.target)
+        }
+      },
+      { rootMargin: '0px 0px -8% 0px', threshold: 0.12 },
+    )
+    for (const el of targets) {
+      el.dataset.reveal = ''
+      io.observe(el)
+    }
+    return () => io.disconnect()
+  }, [])
+
   return (
     <>
       {/* React Bits ShapeGrid: a tilted grid of squares drifting upwards, a
