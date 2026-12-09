@@ -234,8 +234,35 @@ button {
 }
 
 .bar-nav .link {
+  position: relative;
   font: 500 13px var(--mono);
   text-transform: lowercase;
+}
+
+/* On hover, a thin line draws itself under the link from the left, and leaves to the right. */
+.bar-nav .link::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 3px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bar-nav .link:hover::after,
+.bar-nav .link:focus-visible::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-nav .link::after {
+    transition: none;
+  }
 }
 
 /* No room for them on small screens: the logo stays alone. */

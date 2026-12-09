@@ -31,6 +31,9 @@ const ICONS = {
   chip: 'M4.5 4.5h7v7h-7zM6.5 2v2.5M9.5 2v2.5M6.5 11.5V14M9.5 11.5V14M2 6.5h2.5M2 9.5h2.5M11.5 6.5H14M11.5 9.5H14',
   subtitles: 'M2.5 3.5h11v9h-11zM4.5 8.5h3M9 8.5h2.5M4.5 10.5h7',
   spark: 'M8 2.5 9.3 6.7 13.5 8 9.3 9.3 8 13.5 6.7 9.3 2.5 8 6.7 6.7Z',
+  layers: 'M8 2.5 14 5.5 8 8.5 2 5.5ZM2 8.5l6 3 6-3M2 11.5l6 3 6-3',
+  silence: 'M1.5 8h2.5M5.5 5.5v5M8 3.5v9M10.5 5.5v5M12 8h2.5',
+  clock: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM8 5v3.2l2.2 1.4',
   coin: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM8 5v6M9.8 6.3H7.4a1.1 1.1 0 0 0 0 2.2h1.2a1.1 1.1 0 0 1 0 2.2H6.2',
   drive: 'M2.5 9.5h11v4h-11zM2.5 9.5l2-6h7l2 6M11 11.5h.01',
   phone: 'M5 1.8h6v12.4H5zM7.3 12.2h1.4',
@@ -75,7 +78,7 @@ const FAQ: { icon: IconName; q: string; a: string }[] = [
   { icon: 'drive', q: 'File size limit?', a: 'None from us. Only your free disk space.' },
   { icon: 'window', q: 'Which browsers?', a: 'Recent Chrome, Edge, Safari, and Firefox on desktop.' },
   { icon: 'phone', q: 'iPhone video won’t play on Windows?', a: 'It’s HEVC. Edge may need Microsoft’s free HEVC extension. You can still cut and export.' },
-  { icon: 'gift', q: 'What’s the catch?', a: 'None. Editing runs on your computer, so it’s free. Only AI features will be paid.' },
+  { icon: 'gift', q: 'What’s the catch?', a: 'None. Editing runs on your computer, so it stays free. Pro adds the advanced editor and AI.' },
 ]
 
 const number = new Intl.NumberFormat('en')
@@ -88,6 +91,7 @@ interface Props {
 
 export default function HomeSections({ onPick }: Props) {
   const [cuts, setCuts] = useState<number | null>(null)
+  const [yearly, setYearly] = useState(false)
 
   useEffect(() => {
     if (!statsEnabled) return
@@ -385,12 +389,21 @@ export default function HomeSections({ onPick }: Props) {
           <h2 className="hs-title">
             free. <em>for real.</em>
           </h2>
-          <div className="hs-grid2">
+          <div className="hs-billing" role="group" aria-label="Billing">
+            <button type="button" aria-pressed={!yearly} onClick={() => setYearly(false)}>
+              monthly
+            </button>
+            <button type="button" aria-pressed={yearly} onClick={() => setYearly(true)}>
+              yearly <span>-33%</span>
+            </button>
+          </div>
+          <div className="hs-grid3 hs-plans">
             <div className="hs-card hs-plan is-free">
               <span className="hs-pill hs-soon">forever</span>
               <h3>free</h3>
               <div className="hs-price">
                 <b>€0</b>
+                <small>no card, no limit</small>
               </div>
               <ul>
                 <PlanItem icon="scissors">cut, delete, reorder</PlanItem>
@@ -404,22 +417,45 @@ export default function HomeSections({ onPick }: Props) {
               </button>
             </div>
             <div className="hs-card hs-plan">
-              <span className="hs-pill hs-soon">coming soon</span>
+              <span className="hs-pill hs-soon">7-day trial</span>
               <h3>pro</h3>
-              <div className="hs-price is-text">
-                <b>ai features</b>
+              <div className="hs-price">
+                <b>{yearly ? '€8' : '€12'}</b>
+                <span>/ month</span>
+                <small>{yearly ? '€96 billed yearly' : 'billed monthly'}</small>
               </div>
               <ul>
                 <PlanItem icon="check">everything in free</PlanItem>
-                <PlanItem icon="subtitles">auto subtitles</PlanItem>
-                <PlanItem icon="spark">ai cut, silences gone</PlanItem>
-                <PlanItem icon="coin">monthly credits</PlanItem>
+                <PlanItem icon="layers">advanced editor, tracks</PlanItem>
+                <PlanItem icon="silence">silences gone, 1 click</PlanItem>
+                <PlanItem icon="subtitles">auto subtitles, on device</PlanItem>
+                <PlanItem icon="spark">ai cut: ums, retakes</PlanItem>
+                <PlanItem icon="coin">300 ai minutes / month</PlanItem>
               </ul>
               <button type="button" className="btn" disabled>
-                coming soon
+                trial opens soon
+              </button>
+            </div>
+            <div className="hs-card hs-plan">
+              <span className="hs-pill hs-soon">no subscription</span>
+              <h3>credits</h3>
+              <div className="hs-price">
+                <b>€5</b>
+                <span>/ 120 ai minutes</span>
+                <small>or €15 for 500</small>
+              </div>
+              <ul>
+                <PlanItem icon="subtitles">ai subtitles</PlanItem>
+                <PlanItem icon="spark">ai cut</PlanItem>
+                <PlanItem icon="coin">1 credit = 1 minute</PlanItem>
+                <PlanItem icon="clock">valid 12 months</PlanItem>
+              </ul>
+              <button type="button" className="btn" disabled>
+                opens soon
               </button>
             </div>
           </div>
+          <p className="hs-tiny hs-founder">founder price: €69 / year for life, first 500 pro.</p>
         </section>
 
         <section id="faq" className="hs-section">

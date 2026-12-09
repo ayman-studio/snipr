@@ -677,9 +677,68 @@
   font: 600 44px / 1 var(--display);
 }
 
-.hs-price.is-text b {
-  font-size: 26px;
-  line-height: 44px;
+.hs-price span {
+  font: 500 13px var(--mono);
+  color: var(--muted);
+}
+
+/* The billing line sits under the price, on its own row. */
+.hs-price small {
+  flex-basis: 100%;
+  font: 12px var(--mono);
+  color: var(--subtle);
+}
+
+/* Monthly or yearly: only the pro price changes. Opaque, like every block over the grid. */
+.hs-billing {
+  display: flex;
+  width: max-content;
+  margin: 0 0 20px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+.hs-billing button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 12px var(--mono);
+  cursor: pointer;
+  transition:
+    background 160ms,
+    color 160ms;
+}
+
+.hs-billing button:hover {
+  color: var(--text);
+}
+
+.hs-billing button[aria-pressed='true'] {
+  background: #fff;
+  color: #000;
+}
+
+.hs-billing button span {
+  opacity: 0.6;
+}
+
+.hs-founder {
+  width: max-content;
+  max-width: 100%;
+  margin: 16px 0 0;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  text-align: center;
 }
 
 .hs-plan ul {
