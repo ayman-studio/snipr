@@ -443,7 +443,7 @@
 
 .hs-compare table {
   width: 100%;
-  min-width: 560px;
+  min-width: 640px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -526,6 +526,11 @@
 .logo-kapwing {
   height: 13px;
   opacity: 0.75;
+}
+
+.logo-canva {
+  height: 24px;
+  font: 500 17px var(--sans);
 }
 
 .mark {
@@ -788,17 +793,12 @@
   color: var(--subtle);
 }
 
-.hs-ruler b,
 .hs-ruler i {
+  margin-left: -6px;
   padding: 0 6px;
   background: var(--bg);
   font-style: normal;
   font-weight: 500;
-}
-
-.hs-ruler b {
-  margin-left: -6px;
-  color: var(--muted);
 }
 
 .hs-cta {
@@ -997,7 +997,7 @@
   }
 
   .hs-compare th:first-child {
-    width: 32%;
+    width: 27%;
   }
 
   .hs-compare thead th {
@@ -1019,20 +1019,27 @@
   }
 
   .logo-snipr svg {
-    width: 16px;
-    height: 16px;
+    display: none;
   }
 
   .logo-clipchamp {
-    height: 12px;
+    height: 10px;
   }
 
   .logo-capcut {
-    height: 9px;
+    height: 7px;
   }
 
   .logo-kapwing {
-    height: 6px;
+    height: 5px;
+  }
+
+  .logo-canva {
+    height: 14px;
+  }
+
+  .logo-canva .logo-name {
+    display: none;
   }
 }
 

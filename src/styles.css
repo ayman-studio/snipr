@@ -3,6 +3,12 @@
   cutting (playhead, selection, focus).
 */
 
+/* Selected text stays monochrome: the blue is kept for what you are cutting. */
+::selection {
+  background: #fff;
+  color: #000;
+}
+
 /* Clash Display, the headline font. The file is fetched from Fontshare by scripts/fetch-fonts.mjs and
    is not in the repository (its license forbids redistributing it). */
 @font-face {

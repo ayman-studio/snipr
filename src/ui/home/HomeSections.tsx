@@ -4,7 +4,7 @@ import { readTotals, statsEnabled } from '../../core/stats'
 import { WHATS_NEW_EVENT } from '../events'
 import { FilmMark } from '../FilmMark'
 import ShapeGrid from '../shapegrid/ShapeGrid'
-import { CapCutLogo, ClipchampLogo, KapwingLogo } from './logos'
+import { CanvaLogo, CapCutLogo, ClipchampLogo, KapwingLogo } from './logos'
 import './home.css'
 
 /*
@@ -52,14 +52,14 @@ function Icon({ name, size = 16, className }: { name: IconName; size?: number; c
 const REPO = 'https://github.com/ayman-studio/snipr'
 const CONTACT = 'contact@snipr.video'
 
-/** yes, no, or sometimes. Order: Snipr, Clipchamp, CapCut, Kapwing. Checked on their public pages, December 2026. */
+/** yes, no, or sometimes. Order: Snipr, Clipchamp, CapCut, Kapwing, Canva. Checked on their public pages, December 2026. */
 type Mark = 'y' | 'n' | 'm'
-const COMPARISON: { icon: IconName; label: string; marks: [Mark, Mark, Mark, Mark] }[] = [
-  { icon: 'noAccount', label: 'no account', marks: ['y', 'n', 'n', 'n'] },
-  { icon: 'noWatermark', label: 'no watermark', marks: ['y', 'y', 'm', 'n'] },
-  { icon: 'laptop', label: '100% local', marks: ['y', 'y', 'n', 'n'] },
-  { icon: 'bolt', label: 'lossless export', marks: ['y', 'n', 'n', 'n'] },
-  { icon: 'code', label: 'open source', marks: ['y', 'n', 'n', 'n'] },
+const COMPARISON: { icon: IconName; label: string; marks: [Mark, Mark, Mark, Mark, Mark] }[] = [
+  { icon: 'noAccount', label: 'no account', marks: ['y', 'n', 'n', 'n', 'n'] },
+  { icon: 'noWatermark', label: 'no watermark', marks: ['y', 'y', 'm', 'n', 'm'] },
+  { icon: 'laptop', label: '100% local', marks: ['y', 'y', 'n', 'n', 'n'] },
+  { icon: 'bolt', label: 'lossless export', marks: ['y', 'n', 'n', 'n', 'n'] },
+  { icon: 'code', label: 'open source', marks: ['y', 'n', 'n', 'n', 'n'] },
 ]
 
 const LOCAL_STEPS: { icon: IconName; title: string; text: string }[] = [
@@ -291,6 +291,12 @@ export default function HomeSections({ onPick }: Props) {
                       <KapwingLogo />
                     </span>
                   </th>
+                  <th>
+                    <span className="logo logo-canva">
+                      <CanvaLogo />
+                      <span className="logo-name">Canva</span>
+                    </span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -405,13 +411,9 @@ export default function HomeSections({ onPick }: Props) {
       </div>
 
       {/* Full width, from one edge of the window to the other. */}
-      <div className="hs-ruler" aria-hidden="true">
-        <b>end</b>
-        <i>00:00:10</i>
-      </div>
-
       <div className="hs">
         <section className="hs-section hs-cta">
+          <p className="hs-eyebrow">end</p>
           <h2 className="hs-title">
             go on. <em>cut something.</em>
           </h2>
@@ -428,6 +430,10 @@ export default function HomeSections({ onPick }: Props) {
             </p>
           )}
         </section>
+      </div>
+
+      <div className="hs-ruler" aria-hidden="true">
+        <i>00:00:10</i>
       </div>
 
       <footer className="hs-footer">
