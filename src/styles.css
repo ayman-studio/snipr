@@ -1174,3 +1174,108 @@ button {
   background: var(--text);
   color: #000;
 }
+
+/* ---- Windows and menus: they fade and rise in, and fade out, instead of popping ---------------- */
+
+dialog.whats-new,
+dialog.shortcuts {
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+  transition:
+    opacity 0.2s ease,
+    transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+    overlay 0.24s allow-discrete,
+    display 0.24s allow-discrete;
+}
+
+dialog.whats-new[open],
+dialog.shortcuts[open] {
+  opacity: 1;
+  transform: none;
+}
+
+dialog.whats-new::backdrop,
+dialog.shortcuts::backdrop {
+  background: rgba(0, 0, 0, 0);
+  -webkit-backdrop-filter: blur(0);
+  backdrop-filter: blur(0);
+  transition:
+    background-color 0.24s ease,
+    backdrop-filter 0.24s ease,
+    -webkit-backdrop-filter 0.24s ease,
+    overlay 0.24s allow-discrete,
+    display 0.24s allow-discrete;
+}
+
+dialog.whats-new[open]::backdrop,
+dialog.shortcuts[open]::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+@starting-style {
+  dialog.whats-new[open],
+  dialog.shortcuts[open] {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+
+  dialog.whats-new[open]::backdrop,
+  dialog.shortcuts[open]::backdrop {
+    background: rgba(0, 0, 0, 0);
+    -webkit-backdrop-filter: blur(0);
+    backdrop-filter: blur(0);
+  }
+}
+
+.export-menu,
+.view-zoom-menu {
+  animation: menu-in 0.16s ease-out;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+/* Changing screen (home, simple, advanced): the old one sinks and fades out while the new one comes
+   in, through the browser's View Transitions (App.tsx, smoothly). No blur: a full-screen filter is
+   too heavy with the home page's canvases. */
+::view-transition-old(root) {
+  animation: screen-out 0.24s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+::view-transition-new(root) {
+  animation: screen-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes screen-out {
+  to {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: scale(1.012);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.whats-new,
+  dialog.shortcuts,
+  dialog.whats-new::backdrop,
+  dialog.shortcuts::backdrop {
+    transition: none;
+  }
+
+  .export-menu,
+  .view-zoom-menu {
+    animation: none;
+  }
+}

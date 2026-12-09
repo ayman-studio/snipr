@@ -48,7 +48,8 @@ export function Shortcuts({ onClose }: { onClose: () => void }) {
     <dialog
       ref={dialog}
       className="shortcuts"
-      onClose={onClose}
+      // Unmounted once its fade-out is over.
+      onClose={() => setTimeout(onClose, 240)}
       onCancel={(e) => {
         // Esc while choosing a key cancels the choice, not the window.
         if (listening) e.preventDefault()

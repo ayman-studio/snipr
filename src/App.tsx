@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { type Clip, makeClip } from './core/edit'
 import { MediaData } from './core/media'
 import { analyze } from './media/client'
@@ -7,6 +8,19 @@ import { DropScreen } from './ui/DropScreen'
 import { Editor } from './ui/Editor'
 import { Tips } from './ui/Tips'
 import { THUMB_HEIGHT_PX } from './ui/Timeline'
+
+/**
+ * Changes screen (home, simple editor, advanced editor) with a short cross-fade instead of a hard cut:
+ * the browser's View Transitions keep a picture of the old screen and blend it into the new one.
+ * Without them, or with reduced motion, the change is immediate.
+ */
+function smoothly(update: () => void): void {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    update()
+    return
+  }
+  document.startViewTransition(() => flushSync(update))
+}
 
 type Phase =
   | { kind: 'empty'; error?: string }
@@ -77,7 +91,10 @@ function Screens() {
       switch (e.type) {
         case 'info':
           media = new MediaData(e.info)
-          setPhase({ kind: 'editing', file, url: URL.createObjectURL(file), media, extra })
+          {
+            const ready = media
+            smoothly(() => setPhase({ kind: 'editing', file, url: URL.createObjectURL(file), media: ready, extra }))
+          }
           break
         case 'keyframes':
           if (media) {
@@ -159,7 +176,7 @@ function Screens() {
         URL.revokeObjectURL(phase.url)
         phase.media.dispose()
       }, 1000)
-      setPhase({ kind: 'empty' })
+      smoothly(() => setPhase({ kind: 'empty' }))
     }
     if (advanced) {
       const back = (h: SimpleHandoff) => {
@@ -170,8 +187,10 @@ function Screens() {
             phase.media.dispose()
           }, 1000)
         }
-        setPhase({ kind: 'editing', file: h.file, url: h.url, media: h.media, clips: h.clips })
-        switchMode(false)
+        smoothly(() => {
+          setPhase({ kind: 'editing', file: h.file, url: h.url, media: h.media, clips: h.clips })
+          switchMode(false)
+        })
       }
       return (
         <AdvancedEditor
@@ -193,8 +212,10 @@ function Screens() {
         onHome={home}
         initialClips={phase.clips}
         onAdvanced={(clips) => {
-          setPhase({ ...phase, clips, extra: undefined })
-          switchMode(true)
+          smoothly(() => {
+            setPhase({ ...phase, clips, extra: undefined })
+            switchMode(true)
+          })
         }}
       />
     )
