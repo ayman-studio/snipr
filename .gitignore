@@ -26,3 +26,6 @@ dist-ssr
 
 # Clash Display: its license forbids redistributing the files, see scripts/fetch-fonts.mjs
 public/fonts/
+
+# Cloudflare (wrangler)
+.wrangler

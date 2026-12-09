@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Snipr is a static site: a Cloudflare Worker that only serves the built files (dist/), with no server code.
+  // Deployed on demand by .github/workflows/deploy.yml (or `npm run deploy` with wrangler logged in).
+  "name": "snipr",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Any unknown address shows the editor instead of an error page.
+    "not_found_handling": "single-page-application"
+  },
+  // The site only lives at its own address: no copy on *.workers.dev, no preview links per version.
+  "routes": [{ "pattern": "snipr.video", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
