@@ -879,6 +879,7 @@
 .hs-footer {
   width: 100%;
   padding: 48px clamp(16px, 4vw, 48px) 32px;
+  background: var(--bg);
   font-size: 14px;
 }
 
