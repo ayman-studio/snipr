@@ -148,6 +148,17 @@ button {
   cursor: default;
 }
 
+/* A Pro feature, not open yet: greyed out but still hoverable, so its tag can say "coming soon". */
+.btn.is-locked {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.btn.is-locked:hover:not(:disabled) {
+  background: var(--panel);
+  border-color: var(--line);
+}
+
 .btn-icon {
   width: 36px;
   padding: 0;

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
-import { accountState, canUseAdvanced, openAccount, subscribeAccount } from './core/account'
+import { accountState, canUseAdvanced, openAccount, proComingSoon, subscribeAccount } from './core/account'
 import { bridgeState, subscribeBridge, takeBridgeFile } from './core/bridge'
 import { type Clip, makeClip } from './core/edit'
 import { MediaData } from './core/media'
@@ -84,9 +84,9 @@ function Screens() {
   const [phase, setPhase] = useState<Phase>(() => (wasOpen() && bridgeState().kind === 'off' ? { kind: 'resuming' } : { kind: 'empty' }))
   const [, refresh] = useReducer((n: number) => n + 1, 0)
   const [wantsAdvanced, setAdvanced] = useState(readAdvanced)
-  // The advanced editor is Pro (open to everyone while the Pro backend is not configured).
+  // The advanced editor is Pro: closed to everyone until payment opens, then for Pro only.
   const account = useSyncExternalStore(subscribeAccount, accountState)
-  const advanced = wantsAdvanced && (account.phase === 'off' || Boolean(account.me?.pro))
+  const advanced = wantsAdvanced && account.phase === 'ready' && Boolean(account.me?.pro)
   const stopAnalysis = useRef<(() => void) | null>(null)
   const current = useRef(phase)
   const advancedOn = useRef(advanced)
@@ -120,7 +120,7 @@ function Screens() {
 
   const resume = useCallback(async () => {
     if (!canUseAdvanced()) {
-      openAccount({ kind: 'pro', reason: 'advanced' })
+      if (!proComingSoon) openAccount({ kind: 'pro', reason: 'advanced' })
       return
     }
     const saved = await loadProject()
@@ -249,7 +249,7 @@ function Screens() {
   const proKnown = account.phase === 'off' || account.phase === 'ready'
   if (phase.kind === 'project' && !proKnown) return null
   // Not Pro (any more): the saved project stays in the browser and the home page offers to resume it.
-  const lockedOut = account.phase === 'ready' && !account.me?.pro
+  const lockedOut = account.phase === 'off' || (account.phase === 'ready' && !account.me?.pro)
   if (phase.kind === 'project' && !lockedOut) {
     return (
       <AdvancedEditor
@@ -312,7 +312,7 @@ function Screens() {
         initialClips={phase.clips}
         onAdvanced={(clips) => {
           if (!canUseAdvanced()) {
-            openAccount({ kind: 'pro', reason: 'advanced' })
+            if (!proComingSoon) openAccount({ kind: 'pro', reason: 'advanced' })
             return
           }
           smoothly(() => {
@@ -334,7 +334,7 @@ function Screens() {
       incoming={incoming}
       error={phase.kind === 'empty' ? (phase.error ?? bridgeError) : undefined}
       onOpen={open}
-      saved={bridge.kind === 'off' ? readSummary() : null}
+      saved={bridge.kind === 'off' && !proComingSoon ? readSummary() : null}
       onResume={resume}
       onForget={forget}
     />

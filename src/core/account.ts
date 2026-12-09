@@ -97,9 +97,15 @@ export const accountState = (): AccountState => state
 export const openAccount = (view: View): void => set({ view })
 export const closeAccount = (): void => set({ view: null })
 
-/** Pro features (advanced editor, silences, subtitles). Before the backend exists, they stay open to everyone. */
+/**
+ * Pro features (advanced editor, silences, subtitles) are not open yet: until payment is plugged in
+ * (VITE_API_URL), they are shown greyed out with "pro, coming soon" and nobody can use them.
+ */
+export const proComingSoon = !accountEnabled
+
+/** Whether the person can use the Pro features: only a signed-in Pro, once payment is open. */
 export function canUsePro(): boolean {
-  return !accountEnabled || Boolean(state.me?.pro)
+  return accountEnabled && Boolean(state.me?.pro)
 }
 export const canUseAdvanced = canUsePro
 

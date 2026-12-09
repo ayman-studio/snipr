@@ -2,6 +2,7 @@
 // reaching it with the keyboard) shows a small drawing of that editor's layout under the switch.
 
 import { useRef, useState } from 'react'
+import { proComingSoon } from '../core/account'
 
 type Mode = 'simple' | 'advanced'
 
@@ -34,8 +35,11 @@ export function ModeSwitch({ mode, onChange, disabled = false }: { mode: Mode; o
           aria-pressed={mode === m}
           aria-description={CAPTION[m]}
           disabled={disabled}
+          // The advanced editor is Pro, not open yet: greyed out, it only shows its preview.
+          aria-disabled={m === 'advanced' && proComingSoon ? true : undefined}
           onClick={() => {
             hide()
+            if (m === 'advanced' && proComingSoon) return
             if (mode !== m) onChange(m)
           }}
           onPointerEnter={(e) => e.pointerType === 'mouse' && show(m, e.currentTarget, peek ? 0 : 160)}
@@ -50,6 +54,7 @@ export function ModeSwitch({ mode, onChange, disabled = false }: { mode: Mode; o
           {peek.mode === 'simple' ? <SimpleLayout /> : <AdvancedLayout />}
           <p>
             <b>{peek.mode}</b> {CAPTION[peek.mode]}
+            {peek.mode === 'advanced' && proComingSoon && <em className="mode-soon">pro, coming soon</em>}
           </p>
         </div>
       )}

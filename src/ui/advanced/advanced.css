@@ -35,7 +35,7 @@
   transition: color 0.15s, background-color 0.15s;
 }
 
-.mode-switch button:not(.is-on):hover:not(:disabled) {
+.mode-switch button:not(.is-on):hover:not(:disabled):not([aria-disabled='true']) {
   color: var(--text);
 }
 
@@ -44,7 +44,8 @@
   color: #000;
 }
 
-.mode-switch button:disabled {
+.mode-switch button:disabled,
+.mode-switch button[aria-disabled='true'] {
   cursor: default;
   opacity: 0.5;
 }
@@ -78,6 +79,14 @@
 .mode-peek b {
   color: var(--text);
   font-weight: 500;
+}
+
+/* Pro, not open yet. */
+.mode-peek .mode-soon {
+  display: block;
+  margin-top: 4px;
+  color: var(--accent);
+  font-style: normal;
 }
 
 @keyframes mode-peek {

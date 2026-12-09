@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { canUsePro, openAccount } from '../core/account'
+import { canUsePro, openAccount, proComingSoon } from '../core/account'
 import { type Clip, clipOffset, makeClip, removeClip, removeRange, splitAt } from '../core/edit'
 import type { MediaData } from '../core/media'
 import { Player } from '../core/player'
@@ -64,7 +64,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
     [key],
   )
   const placed = useMemo(() => (captions ? placeCaptions(captions.captions, state.clips) : []), [captions, state.clips])
-  const burned = captions?.on && placed.length ? { placed, style: captions.style, fonts: captionFonts() } : null
+  const burned = captions?.on && placed.length && canUsePro() ? { placed, style: captions.style, fonts: captionFonts() } : null
 
   // Mount the player, keep it in sync with the edit, restore earlier cuts on this same file.
   useEffect(() => {
@@ -154,6 +154,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
 
   // Pro: cuts every pause longer than half a second, from the waveform, on the device. One undo brings them back.
   const removeSilences = useCallback(() => {
+    if (proComingSoon) return
     if (!canUsePro()) {
       openAccount({ kind: 'pro', reason: 'silences' })
       return
@@ -185,6 +186,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
 
   // Pro: auto subtitles, in a panel beside the preview.
   const toggleSubtitles = useCallback(() => {
+    if (proComingSoon) return
     if (!canUsePro()) {
       openAccount({ kind: 'pro', reason: 'subtitles' })
       return
@@ -303,7 +305,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
       <main className={`stage ${subsOpen ? 'has-panel' : ''}`}>
         <div className="stage-view">
           <div className="preview" ref={previewHost} style={{ aspectRatio: `${width} / ${height}`, width: `min(100cqw, calc(100cqh * ${width / height}))` }} onClick={() => player.toggle()}>
-            {captions?.on && <SubtitleLayer player={player} placed={placed} style={captions.style} />}
+            {captions?.on && canUsePro() && <SubtitleLayer player={player} placed={placed} style={captions.style} />}
             {previewError && <p className="preview-error">{previewError}</p>}
           </div>
         </div>
@@ -335,10 +337,25 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
           <button type="button" className="btn" onClick={split} data-tip="split at the playhead (S)">
             <ScissorsIcon /> Split
           </button>
-          <button type="button" className="btn" onClick={removeSilences} disabled={exporting} data-tip="cut every pause, in one click (pro)">
+          <button
+            type="button"
+            className={`btn ${proComingSoon ? 'is-locked' : ''}`}
+            onClick={removeSilences}
+            disabled={exporting}
+            aria-disabled={proComingSoon || undefined}
+            data-tip={proComingSoon ? 'cut every pause in one click: pro, coming soon' : 'cut every pause, in one click (pro)'}
+          >
             <SilenceIcon /> Silences
           </button>
-          <button type="button" className={`btn ${subsOpen ? 'is-on' : ''}`} onClick={toggleSubtitles} disabled={exporting} aria-pressed={subsOpen} data-tip="words on screen, made on your computer (pro)">
+          <button
+            type="button"
+            className={`btn ${subsOpen ? 'is-on' : ''} ${proComingSoon ? 'is-locked' : ''}`}
+            onClick={toggleSubtitles}
+            disabled={exporting}
+            aria-pressed={subsOpen}
+            aria-disabled={proComingSoon || undefined}
+            data-tip={proComingSoon ? 'auto subtitles: pro, coming soon' : 'words on screen, made on your computer (pro)'}
+          >
             <CaptionsIcon /> Subtitles
           </button>
           <button type="button" className="btn btn-danger" onClick={remove} disabled={!hasSelection} data-tip="delete the selection (⌫)">
