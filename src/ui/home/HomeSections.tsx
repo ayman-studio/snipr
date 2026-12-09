@@ -55,12 +55,22 @@ function Icon({ name, size = 16, className }: { name: IconName; size?: number; c
 const REPO = 'https://github.com/ayman-studio/snipr'
 const CONTACT = 'contact@snipr.video'
 
-/** yes, no, or sometimes. Order: Snipr, Clipchamp, CapCut, Kapwing, Canva. Checked on their public pages, December 2026. */
+/**
+ * yes, no, or sometimes. Order: Snipr, Clipchamp, CapCut, Kapwing, Canva. Checked on their official pages and in
+ * their editors on 9 December 2026:
+ * - Clipchamp: Microsoft account required; never a watermark (paid items block the export instead); preview and
+ *   export run on the computer, but Microsoft says files do not always stay on the device (storage, backup, captions).
+ * - CapCut: the web editor asks to sign in; a watermark with templates, Pro elements or the ending clip; cloud storage.
+ * - Kapwing: its editor opens signed out, but "start editing" leads to sign-in and saving needs an account; a
+ *   watermark on every free export (720p max); rendered on their servers.
+ * - Canva: account required; a watermark on premium elements for free users.
+ * - None of them export without re-encoding, none is open source.
+ */
 type Mark = 'y' | 'n' | 'm'
 const COMPARISON: { icon: IconName; label: string; marks: [Mark, Mark, Mark, Mark, Mark] }[] = [
-  { icon: 'noAccount', label: 'no account', marks: ['y', 'n', 'n', 'n', 'n'] },
+  { icon: 'noAccount', label: 'no account', marks: ['y', 'n', 'n', 'm', 'n'] },
   { icon: 'noWatermark', label: 'no watermark', marks: ['y', 'y', 'm', 'n', 'm'] },
-  { icon: 'laptop', label: '100% local', marks: ['y', 'y', 'n', 'n', 'n'] },
+  { icon: 'laptop', label: '100% local', marks: ['y', 'm', 'n', 'n', 'n'] },
   { icon: 'bolt', label: 'lossless export', marks: ['y', 'n', 'n', 'n', 'n'] },
   { icon: 'code', label: 'open source', marks: ['y', 'n', 'n', 'n', 'n'] },
 ]
@@ -532,7 +542,8 @@ export default function HomeSections({ onPick }: Props) {
             </a>
           </FooterColumn>
           <FooterColumn title="legal">
-            <a href="#privacy">privacy</a>
+            <a href="/legal/">legal notice</a>
+            <a href="/privacy/">privacy policy</a>
           </FooterColumn>
           <FooterColumn title="contact">
             <a href={`mailto:${CONTACT}`}>

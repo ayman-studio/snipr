@@ -1,5 +1,6 @@
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -23,5 +24,15 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_UPDATED__: JSON.stringify(lastUpdate()),
+  },
+  build: {
+    rollupOptions: {
+      // The editor, plus two plain pages linked from the footer: /legal/ and /privacy/.
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        legal: fileURLToPath(new URL('./legal/index.html', import.meta.url)),
+        privacy: fileURLToPath(new URL('./privacy/index.html', import.meta.url)),
+      },
+    },
   },
 })
