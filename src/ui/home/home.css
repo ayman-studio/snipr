@@ -693,7 +693,7 @@
 .hs-billing {
   display: flex;
   width: max-content;
-  margin: 0 0 20px;
+  margin: 0 0 36px;
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -724,10 +724,6 @@
 .hs-billing button[aria-pressed='true'] {
   background: #fff;
   color: #000;
-}
-
-.hs-billing button span {
-  opacity: 0.6;
 }
 
 .hs-founder {
@@ -777,6 +773,142 @@
   position: absolute;
   top: 22px;
   right: 22px;
+}
+
+/* Three plans, three looks: free in white (the promise), pro in the site's blue and a little taller
+   (the one to notice), credits as a dashed ticket (pay once, no subscription). */
+.hs-plans {
+  align-items: stretch;
+}
+
+.hs-plan.is-pro {
+  margin: -16px 0;
+  padding: 40px 24px;
+  border-color: rgba(50, 145, 255, 0.6);
+  background:
+    radial-gradient(110% 55% at 50% 0%, rgba(50, 145, 255, 0.24), transparent 70%),
+    linear-gradient(#08111f, var(--panel) 60%);
+  box-shadow:
+    0 0 0 1px rgba(50, 145, 255, 0.18),
+    0 30px 90px -30px rgba(50, 145, 255, 0.55);
+}
+
+/* A bright line along the top edge of the pro card. */
+.hs-plan.is-pro::before {
+  content: '';
+  position: absolute;
+  inset: 0 18% auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+}
+
+.hs-plan.is-pro .hs-soon {
+  top: 38px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.hs-plan.is-pro ul {
+  border-top-color: rgba(50, 145, 255, 0.28);
+}
+
+.hs-plan.is-pro li {
+  color: var(--text);
+}
+
+.hs-plan.is-pro li svg {
+  color: var(--accent);
+}
+
+.hs-plan.is-pro .hs-price small {
+  color: #7db8ff;
+}
+
+.hs-price s {
+  font: 500 20px var(--display);
+  color: var(--subtle);
+}
+
+/* The price fades in when monthly / yearly changes. */
+.hs-plan.is-pro .hs-price b {
+  animation: hs-price-in 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes hs-price-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+    filter: blur(4px);
+  }
+}
+
+.btn-accent {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.hs-plan .btn-accent:disabled {
+  opacity: 0.55;
+}
+
+.hs-plan.is-credits {
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+
+.hs-plan.is-credits h3,
+.hs-plan.is-credits .hs-price b {
+  color: #d4d4d4;
+}
+
+/* The yearly saving, in blue so the eye finds it. */
+.hs-billing button span {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: #7db8ff;
+}
+
+.hs-billing button[aria-pressed='true'] span {
+  background: var(--accent);
+  color: #fff;
+}
+
+.hs-founder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 32px;
+  border-color: rgba(50, 145, 255, 0.35);
+  color: #c4c4c4;
+}
+
+.hs-founder::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+
+@media (max-width: 760px) {
+  .hs-plan.is-pro {
+    margin: 0;
+    padding: 24px;
+  }
+
+  .hs-plan.is-pro .hs-soon {
+    top: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hs-plan.is-pro .hs-price b {
+    animation: none;
+  }
 }
 
 /* ---- FAQ --------------------------------------------------------------------------------------- */

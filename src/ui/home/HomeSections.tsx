@@ -416,11 +416,12 @@ export default function HomeSections({ onPick }: Props) {
                 drop a video
               </button>
             </div>
-            <div className="hs-card hs-plan">
+            <div className="hs-card hs-plan is-pro">
               <span className="hs-pill hs-soon">7-day trial</span>
               <h3>pro</h3>
               <div className="hs-price">
-                <b>{yearly ? '€8' : '€12'}</b>
+                {yearly && <s>€12</s>}
+                <b key={yearly ? 'y' : 'm'}>{yearly ? '€8' : '€12'}</b>
                 <span>/ month</span>
                 <small>{yearly ? '€96 billed yearly' : 'billed monthly'}</small>
               </div>
@@ -432,11 +433,11 @@ export default function HomeSections({ onPick }: Props) {
                 <PlanItem icon="spark">ai cut: ums, retakes</PlanItem>
                 <PlanItem icon="coin">300 ai minutes / month</PlanItem>
               </ul>
-              <button type="button" className="btn" disabled>
+              <button type="button" className="btn btn-accent" disabled>
                 trial opens soon
               </button>
             </div>
-            <div className="hs-card hs-plan">
+            <div className="hs-card hs-plan is-credits">
               <span className="hs-pill hs-soon">no subscription</span>
               <h3>credits</h3>
               <div className="hs-price">
