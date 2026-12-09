@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import './backdrop.css'
-import { startWaves, type WavesOptions } from './waves'
+import { startWaves, type WavesOptions } from './wavesEngine'
 
-/** The animated waves behind the hero (see waves.ts). Fills its parent; takes no pointer events. */
+/** The animated waves behind the hero (see wavesEngine.ts). Fills its parent; takes no pointer events. */
 export default function Waves(props: WavesOptions) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import './backdrop.css'
-import { startFloor, type Floor as FloorEngine, type FloorOptions } from './floor'
+import { startFloor, type Floor as FloorEngine, type FloorOptions } from './floorEngine'
 
-/** The floor grid behind the sections (see floor.ts). Fills its parent; takes no pointer events. */
+/** The floor grid behind the sections (see floorEngine.ts). Fills its parent; takes no pointer events. */
 export default function Floor({ paused = false, ...props }: FloorOptions & { paused?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<FloorEngine | null>(null)
