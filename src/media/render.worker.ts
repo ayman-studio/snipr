@@ -21,6 +21,8 @@ import {
   Mp4OutputFormat,
   Output,
   QUALITY_HIGH,
+  QUALITY_LOW,
+  QUALITY_MEDIUM,
   type Target,
   type VideoCodec,
   type WrappedCanvas,
@@ -73,19 +75,20 @@ async function render(req: RenderRequest, target: Target) {
   }
 
   try {
+    const quality = { low: QUALITY_LOW, medium: QUALITY_MEDIUM, high: QUALITY_HIGH }[req.quality] ?? QUALITY_HIGH
     const { codec, width, height } = await pickVideo(req.width, req.height, fps)
     const format = new Mp4OutputFormat({ fastStart: false })
     const output = new Output({ format, target })
     const canvas = new OffscreenCanvas(width, height)
     const ctx = canvas.getContext('2d', { alpha: false })!
-    const videoOut = new CanvasSource(canvas, { codec, bitrate: QUALITY_HIGH, keyFrameInterval: 2 })
+    const videoOut = new CanvasSource(canvas, { codec, bitrate: quality, keyFrameInterval: 2 })
     output.addVideoTrack(videoOut, { frameRate: fps })
 
     let audioOut: AudioSampleSource | null = null
     if (req.audio.length) {
       const audioCodec: AudioCodec | null = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: RATE, quality: QUALITY_HIGH })
       if (audioCodec) {
-        audioOut = new AudioSampleSource({ codec: audioCodec, bitrate: QUALITY_HIGH })
+        audioOut = new AudioSampleSource({ codec: audioCodec, bitrate: req.quality === 'low' ? QUALITY_MEDIUM : QUALITY_HIGH })
         output.addAudioTrack(audioOut)
       }
     }

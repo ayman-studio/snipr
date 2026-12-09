@@ -59,4 +59,5 @@ export interface RenderRequest {
   width: number
   height: number
   fps: number
+  quality: 'low' | 'medium' | 'high'
 }

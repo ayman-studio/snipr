@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { Clip } from '../core/edit'
 import type { MediaData } from '../core/media'
 import { countCut } from '../core/stats'
-import { download, type ExportJob, exportName, startExport } from '../media/client'
+import { download, type ExportJob, exportName, startExport, startRender } from '../media/client'
 import { planCopy, type Range } from '../media/plan'
 import type { ExportMode } from '../media/protocol'
+import { CustomExportFields } from './CustomExportFields'
+import { type CustomExport, customFps, customSize, loadCustom, saveCustom } from './exportSettings'
 import { seconds } from './format'
 
 interface Props {
@@ -16,14 +18,20 @@ interface Props {
 }
 
 const MODE_KEY = 'snipr:export-mode'
+const KIND_KEY = 'snipr:export-kind'
 const canEncode = typeof VideoEncoder !== 'undefined'
 
-/** One click exports with the default settings. The arrow next to it holds the only advanced choice. */
+/**
+ * One click exports with the default settings. The arrow next to it holds the choices: the same as the
+ * original (fast and lossless, or frame-exact), or a custom resolution, frame rate and quality.
+ */
 export function ExportControl({ file, clips, media, onBusyChange, onMessage }: Props) {
   const [mode, setMode] = useState<ExportMode>(() => {
     const saved = localStorage.getItem(MODE_KEY)
     return saved === 'exact' && canEncode ? 'exact' : 'copy'
   })
+  const [kind, setKind] = useState<'original' | 'custom'>(() => (localStorage.getItem(KIND_KEY) === 'custom' && canEncode ? 'custom' : 'original'))
+  const [custom, setCustom] = useState<CustomExport>(loadCustom)
   const [open, setOpen] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
   const job = useRef<ExportJob | null>(null)
@@ -45,7 +53,7 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage }: P
     setOpen(false)
     setProgress(0)
     onBusyChange(true)
-    const j = startExport(file, mode === 'copy' ? plan.ranges : ranges, mode, setProgress)
+    const j = kind === 'custom' ? startCustom() : startExport(file, mode === 'copy' ? plan.ranges : ranges, mode, setProgress)
     job.current = j
     try {
       const { blob, extension } = await j.done
@@ -63,9 +71,45 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage }: P
     }
   }
 
+  /** Custom settings: the cuts are rendered again into an MP4, like an edit of the advanced editor. */
+  const startCustom = () => {
+    const v = media.info.video
+    const size = customSize(custom, v?.width ?? 1920, v?.height ?? 1080)
+    let at = 0
+    const video = ranges.map(([a, b]) => {
+      const c = { source: 1, at, in: a, out: b, layer: 0 }
+      at += b - a
+      return c
+    })
+    return startRender(
+      {
+        sources: [{ id: 1, file, kind: 'video' }],
+        video,
+        audio: media.info.audio ? video.map((c) => ({ source: 1, at: c.at, in: c.in, out: c.out, volume: 1 })) : [],
+        duration: at,
+        ...size,
+        fps: customFps(custom, v?.frameRate ?? 30),
+        quality: custom.quality,
+      },
+      setProgress,
+    )
+  }
+
   const choose = (m: ExportMode) => {
     setMode(m)
+    setKind('original')
     localStorage.setItem(MODE_KEY, m)
+    localStorage.setItem(KIND_KEY, 'original')
+  }
+
+  const chooseKind = (k: 'original' | 'custom') => {
+    setKind(k)
+    localStorage.setItem(KIND_KEY, k)
+  }
+
+  const changeCustom = (c: CustomExport) => {
+    setCustom(c)
+    saveCustom(c)
   }
 
   if (progress !== null) {
@@ -100,33 +144,49 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage }: P
       </button>
       {open && (
         <div className="export-menu" role="dialog" aria-label="Export settings">
-          <label className={`export-option ${mode === 'copy' ? 'is-checked' : ''}`}>
-            <input type="radio" name="mode" checked={mode === 'copy'} onChange={() => choose('copy')} />
+          <label className={`export-option ${kind === 'original' ? 'is-checked' : ''}`}>
+            <input type="radio" name="kind" checked={kind === 'original'} onChange={() => chooseKind('original')} />
             <span>
-              <strong>Fast, original quality</strong>
+              <strong>Same as the original</strong>
               <span>
-                Copies the video as is, in a few seconds.{' '}
-                {plan.maxShift > 0.02
-                  ? `Cuts snap to the nearest keyframe: here they move by up to ${seconds(plan.maxShift)}.`
-                  : 'Your cuts stay exactly where you put them.'}
+                {media.info.extension.replace('.', '').toUpperCase()}
+                {media.info.video ? `, ${media.info.video.width}×${media.info.video.height}, ${Math.round(media.info.video.frameRate)} fps` : ''}.
               </span>
             </span>
           </label>
-          <label className={`export-option ${mode === 'exact' ? 'is-checked' : ''} ${canEncode ? '' : 'is-disabled'}`}>
-            <input type="radio" name="mode" checked={mode === 'exact'} disabled={!canEncode} onChange={() => choose('exact')} />
+          {kind === 'original' && (
+            <div className="export-sub">
+              <label className={`export-option ${mode === 'copy' ? 'is-checked' : ''}`}>
+                <input type="radio" name="mode" checked={mode === 'copy'} onChange={() => choose('copy')} />
+                <span>
+                  <strong>Fast, lossless</strong>
+                  <span>
+                    Copies the video as is, in a few seconds.{' '}
+                    {plan.maxShift > 0.02
+                      ? `Cuts snap to the nearest keyframe: here they move by up to ${seconds(plan.maxShift)}.`
+                      : 'Your cuts stay exactly where you put them.'}
+                  </span>
+                </span>
+              </label>
+              <label className={`export-option ${mode === 'exact' ? 'is-checked' : ''} ${canEncode ? '' : 'is-disabled'}`}>
+                <input type="radio" name="mode" checked={mode === 'exact'} disabled={!canEncode} onChange={() => choose('exact')} />
+                <span>
+                  <strong>Frame-exact</strong>
+                  <span>{canEncode ? 'Cuts land on the exact frame. Re-encodes the video, so it takes longer.' : 'This browser can’t re-encode video. Try Chrome, Edge or Safari.'}</span>
+                </span>
+              </label>
+            </div>
+          )}
+          <label className={`export-option ${kind === 'custom' ? 'is-checked' : ''} ${canEncode ? '' : 'is-disabled'}`}>
+            <input type="radio" name="kind" checked={kind === 'custom'} disabled={!canEncode} onChange={() => chooseKind('custom')} />
             <span>
-              <strong>Frame-exact</strong>
-              <span>
-                {canEncode
-                  ? 'Cuts land on the exact frame. Re-encodes the video, so it takes longer.'
-                  : 'This browser can’t re-encode video. Try Chrome, Edge or Safari.'}
-              </span>
+              <strong>Custom</strong>
+              <span>{canEncode ? 'Choose the resolution, the frame rate and the quality. Rendered again, as an MP4.' : 'This browser can’t re-encode video. Try Chrome, Edge or Safari.'}</span>
             </span>
           </label>
-          <p className="export-format">
-            Same format as your video ({media.info.extension.replace('.', '').toUpperCase()}
-            {media.info.video ? `, ${media.info.video.width}×${media.info.video.height}` : ''}).
-          </p>
+          {kind === 'custom' && (
+            <CustomExportFields value={custom} onChange={changeCustom} width={media.info.video?.width ?? 1920} height={media.info.video?.height ?? 1080} fps={media.info.video?.frameRate ?? 30} />
+          )}
         </div>
       )}
     </div>

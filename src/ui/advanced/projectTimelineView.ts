@@ -146,11 +146,6 @@ export class ProjectTimelineView {
     this.sync()
   }
 
-  /** Scrolls the tracks up or down (the wheel over the track headers). */
-  scrollTracks(dy: number): void {
-    this.scroller.scrollTop += dy
-  }
-
   get zoomLevel(): number {
     return Math.log(this.pps / MIN_PPS) / Math.log(MAX_PPS / MIN_PPS)
   }

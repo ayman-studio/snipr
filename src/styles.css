@@ -858,7 +858,7 @@ button {
   top: calc(100% + 8px);
   right: 0;
   z-index: 10;
-  width: min(360px, calc(100vw - 32px));
+  width: min(400px, calc(100vw - 32px));
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -1061,4 +1061,63 @@ button {
 
 .tip span + kbd {
   margin-left: 4px;
+}
+
+/* Export settings: the frame-exact choice under "same as the original", and the custom fields. */
+.export-sub {
+  margin: -4px 0 4px 26px;
+}
+
+.export-sub .export-option {
+  padding: 7px 10px;
+}
+
+.export-sub .export-option strong {
+  font-size: 13px;
+}
+
+.export-custom {
+  display: grid;
+  gap: 8px;
+  margin: 0 10px 8px 36px;
+}
+
+.export-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.export-row > span {
+  color: var(--subtle);
+  font: 500 11px var(--mono);
+}
+
+.export-row > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.export-pick {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: 500 11.5px var(--mono);
+  cursor: pointer;
+}
+
+.export-pick:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.export-pick.is-on {
+  border-color: var(--text);
+  background: var(--text);
+  color: #000;
 }

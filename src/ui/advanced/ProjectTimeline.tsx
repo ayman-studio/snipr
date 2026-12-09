@@ -29,7 +29,6 @@ export const ProjectTimeline = forwardRef<ProjectTimelineHandle, Props>(function
   const body = useRef<HTMLDivElement>(null)
   const view = useRef<ProjectTimelineView | null>(null)
   const project = useSyncExternalStore(store.subscribe, () => store.getState().project)
-  const heads = useRef<HTMLDivElement>(null)
   const [heights, setHeights] = useState<ReadonlyMap<number, number>>(() => new Map())
   const rows = layoutRows(project, heights)
   const callbacks = useRef({ onZoom, onDrop })
@@ -52,18 +51,6 @@ export const ProjectTimeline = forwardRef<ProjectTimelineHandle, Props>(function
   useEffect(() => {
     view.current?.setHeights(heights)
   }, [heights])
-
-  // The wheel over the track headers scrolls the tracks up and down (and zooms with Ctrl, like over the tracks).
-  useEffect(() => {
-    const el = heads.current!
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault()
-      if (e.ctrlKey || e.metaKey) view.current?.zoomBy(Math.exp(-e.deltaY * 0.0025))
-      else view.current?.scrollTracks(e.deltaY || e.deltaX)
-    }
-    el.addEventListener('wheel', wheel, { passive: false })
-    return () => el.removeEventListener('wheel', wheel)
-  }, [])
 
   /** Dragging the bottom edge of a track header makes the track taller or shorter. */
   const startResize = (e: React.PointerEvent, row: Row) => {
@@ -102,7 +89,7 @@ export const ProjectTimeline = forwardRef<ProjectTimelineHandle, Props>(function
     <div className="ptl" ref={root}>
       <div className="ptl-corner" />
       <div className="ptl-ruler-host" ref={ruler} />
-      <div className="ptl-heads" ref={heads}>
+      <div className="ptl-heads">
         <div className="ptl-heads-inner">
           {rows.map((r) => (
             <div key={r.id} className={`ptl-track-head is-${r.kind}`} style={{ top: r.y, height: r.h }}>

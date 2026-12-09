@@ -1,9 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { audioTracks, clipsOn, type Project, projectDuration, videoTracks } from '../../core/project'
 import type { Source } from '../../core/sources'
 import { countCut } from '../../core/stats'
 import { download, type ExportJob, exportName, startRender } from '../../media/client'
 import type { RenderRequest } from '../../media/protocol'
+import { CustomExportFields } from '../CustomExportFields'
+import { type CustomExport, customFps, customSize, loadCustom, saveCustom } from '../exportSettings'
 
 interface Props {
   project: Project
@@ -18,7 +20,7 @@ interface Props {
 const canEncode = typeof VideoEncoder !== 'undefined'
 
 /** Builds what the render worker needs: only what is seen and heard, the top video track first. */
-function renderRequest(p: Project, sources: readonly Source[], size: { width: number; height: number }, fps: number): Omit<RenderRequest, 'type'> {
+function renderRequest(p: Project, sources: readonly Source[], size: { width: number; height: number }, fps: number, quality: RenderRequest['quality']): Omit<RenderRequest, 'type'> {
   const video: RenderRequest['video'] = []
   videoTracks(p).forEach((t, layer) => {
     if (t.off) return
@@ -38,18 +40,37 @@ function renderRequest(p: Project, sources: readonly Source[], size: { width: nu
     width: size.width,
     height: size.height,
     fps,
+    quality,
   }
 }
+
+const KIND_KEY = 'snipr:render-kind'
 
 /** Export of an edit that mixes files or tracks: everything is rendered again into an MP4. */
 export function RenderExport({ project, sources, name, size, fps, onBusyChange, onMessage }: Props) {
   const [progress, setProgress] = useState<number | null>(null)
+  const [open, setOpen] = useState(false)
+  const [kind, setKind] = useState<'sequence' | 'custom'>(() => (localStorage.getItem(KIND_KEY) === 'custom' ? 'custom' : 'sequence'))
+  const [custom, setCustom] = useState<CustomExport>(loadCustom)
   const job = useRef<ExportJob | null>(null)
+  const menu = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const close = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node)) setOpen(false)
+    }
+    window.addEventListener('pointerdown', close)
+    return () => window.removeEventListener('pointerdown', close)
+  }, [open])
+
+  const out = kind === 'custom' ? { ...customSize(custom, size.width, size.height), fps: customFps(custom, fps), quality: custom.quality } : { ...size, fps, quality: 'high' as const }
 
   const run = async () => {
+    setOpen(false)
     setProgress(0)
     onBusyChange(true)
-    const j = startRender(renderRequest(project, sources, size, fps), setProgress)
+    const j = startRender(renderRequest(project, sources, { width: out.width, height: out.height }, out.fps, out.quality), setProgress)
     job.current = j
     try {
       const { blob, extension } = await j.done
@@ -81,15 +102,59 @@ export function RenderExport({ project, sources, name, size, fps, onBusyChange, 
     )
   }
 
+  const pickKind = (k: 'sequence' | 'custom') => {
+    setKind(k)
+    localStorage.setItem(KIND_KEY, k)
+  }
+
   return (
-    <button
-      type="button"
-      className="btn btn-primary"
-      onClick={run}
-      disabled={!canEncode || project.clips.length === 0}
-      data-tip={canEncode ? `mp4 · ${size.width}×${size.height} · ${Math.round(fps)} fps · rendered again, several files are mixed` : 'this browser can’t render video: try Chrome, Edge or Safari'}
-    >
-      Export
-    </button>
+    <div className="export" ref={menu}>
+      <button
+        type="button"
+        className="btn btn-primary export-main"
+        onClick={run}
+        disabled={!canEncode || project.clips.length === 0}
+        data-tip={canEncode ? `mp4 · ${out.width}×${out.height} · ${out.fps} fps · ${out.quality} quality` : 'this browser can’t render video: try Chrome, Edge or Safari'}
+      >
+        Export
+      </button>
+      <button type="button" className="btn btn-primary export-more" aria-label="Export settings" aria-expanded={open} onClick={() => setOpen((o) => !o)} disabled={!canEncode}>
+        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+          <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      </button>
+      {open && (
+        <div className="export-menu" role="dialog" aria-label="Export settings">
+          <label className={`export-option ${kind === 'sequence' ? 'is-checked' : ''}`}>
+            <input type="radio" name="render-kind" checked={kind === 'sequence'} onChange={() => pickKind('sequence')} />
+            <span>
+              <strong>Same as the original</strong>
+              <span>
+                MP4, {size.width}×{size.height}, {Math.round(fps)} fps, like the first video of the edit. Several files are mixed, so it is rendered again.
+              </span>
+            </span>
+          </label>
+          <label className={`export-option ${kind === 'custom' ? 'is-checked' : ''}`}>
+            <input type="radio" name="render-kind" checked={kind === 'custom'} onChange={() => pickKind('custom')} />
+            <span>
+              <strong>Custom</strong>
+              <span>Choose the resolution, the frame rate and the quality.</span>
+            </span>
+          </label>
+          {kind === 'custom' && (
+            <CustomExportFields
+              value={custom}
+              onChange={(c) => {
+                setCustom(c)
+                saveCustom(c)
+              }}
+              width={size.width}
+              height={size.height}
+              fps={fps}
+            />
+          )}
+        </div>
+      )}
+    </div>
   )
 }
