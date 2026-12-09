@@ -35,6 +35,7 @@
   --tl-clip: #141414;
   --tl-wave-bg: #0d0d0d;
   --tl-wave: #5f5f5f;
+  --tl-lane: #070707;
 
   --display: 'Clash Display', 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   --sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -787,10 +788,16 @@ button {
 }
 
 .timeline {
-  position: relative;
+  display: flex;
   margin: 0 6px;
   user-select: none;
   touch-action: none;
+}
+
+.timeline-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
 }
 
 .timeline canvas {

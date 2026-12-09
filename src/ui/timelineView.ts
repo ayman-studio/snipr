@@ -2,20 +2,39 @@
 // zoom or the size changes. The playhead is a separate DOM element moved with a transform every frame,
 // so playback never triggers a canvas redraw or a React render.
 
-import { type Clip, clipLength, locate } from '../core/edit'
+import { type Clip, clipLength, locate, splitAt } from '../core/edit'
 import type { MediaData } from '../core/media'
 import type { Player } from '../core/player'
 import type { EditorStore, Selection } from '../core/store'
 
 const PAD = 14
 const RULER_H = 26
-const TRACK_TOP = RULER_H + 6
-const THUMB_H = 58
-const WAVE_H = 30
-const TRACK_H = THUMB_H + WAVE_H
-export const TIMELINE_HEIGHT = TRACK_TOP + TRACK_H + 10
+export const TRACK_TOP = RULER_H + 6
 const CLIP_GAP = 3
 const MAX_PX_PER_SEC = 600
+/** How close (in pixels) the pointer must be to an edit point or the playhead to snap to it. */
+const SNAP_PX = 8
+
+/**
+ * Heights of the picture row and of the sound row. In the simple editor they are stacked into one clip;
+ * in the advanced one, `gap` splits them into a video track and an audio track.
+ */
+export interface TimelineLayout {
+  thumbH: number
+  waveH: number
+  gap: number
+}
+export const SIMPLE_LAYOUT: TimelineLayout = { thumbH: 58, waveH: 30, gap: 0 }
+export const ADVANCED_LAYOUT: TimelineLayout = { thumbH: 56, waveH: 48, gap: 6 }
+export const timelineHeight = (l: TimelineLayout) => TRACK_TOP + l.thumbH + l.gap + l.waveH + 10
+
+export type Tool = 'select' | 'razor'
+
+export interface TimelineOptions {
+  layout: TimelineLayout
+  /** Written on each clip (advanced editor). */
+  label?: string
+}
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
@@ -36,7 +55,14 @@ export class TimelineView {
   private lastPlayheadX = NaN
   private unsubs: (() => void)[] = []
   private resizeObserver: ResizeObserver
-  private colors = { clip: '', wave: '', waveBg: '', ruler: '', rulerFont: '', accent: '', accentSoft: '' }
+  private colors = { clip: '', wave: '', waveBg: '', ruler: '', rulerFont: '', accent: '', accentSoft: '', lane: '', text: '' }
+  private tool: Tool = 'select'
+  private snapping = false
+  /** The vertical line that follows the pointer with the razor. */
+  private guide: HTMLElement
+  private layout: TimelineLayout
+  private label: string
+  private height: number
 
   private canvas: HTMLCanvasElement
   private playhead: HTMLElement
@@ -44,12 +70,19 @@ export class TimelineView {
   private player: Player
   private media: MediaData
 
-  constructor(canvas: HTMLCanvasElement, playhead: HTMLElement, store: EditorStore, player: Player, media: MediaData) {
+  constructor(canvas: HTMLCanvasElement, playhead: HTMLElement, store: EditorStore, player: Player, media: MediaData, options: TimelineOptions) {
     this.canvas = canvas
     this.playhead = playhead
     this.store = store
     this.player = player
     this.media = media
+    this.layout = options.layout
+    this.label = options.label ?? ''
+    this.height = timelineHeight(this.layout)
+    this.guide = document.createElement('div')
+    this.guide.className = 'razor-guide'
+    this.guide.hidden = true
+    canvas.parentElement!.appendChild(this.guide)
     this.ctx = canvas.getContext('2d')!
     this.readColors()
     this.unsubs.push(store.subscribe(this.requestDraw), media.subscribe(this.requestDraw))
@@ -59,6 +92,7 @@ export class TimelineView {
     canvas.addEventListener('pointermove', this.onPointerMove)
     canvas.addEventListener('pointerup', this.onPointerUp)
     canvas.addEventListener('pointercancel', this.onPointerUp)
+    canvas.addEventListener('pointerleave', this.onPointerLeave)
     canvas.addEventListener('wheel', this.onWheel, { passive: false })
     this.resize()
     this.tick()
@@ -72,7 +106,26 @@ export class TimelineView {
     this.canvas.removeEventListener('pointermove', this.onPointerMove)
     this.canvas.removeEventListener('pointerup', this.onPointerUp)
     this.canvas.removeEventListener('pointercancel', this.onPointerUp)
+    this.canvas.removeEventListener('pointerleave', this.onPointerLeave)
     this.canvas.removeEventListener('wheel', this.onWheel)
+    this.guide.remove()
+  }
+
+  setTool(tool: Tool): void {
+    this.tool = tool
+    this.guide.hidden = true
+    this.canvas.style.cursor = ''
+  }
+
+  setSnapping(on: boolean): void {
+    this.snapping = on
+  }
+
+  /** Shows the whole edit again. */
+  zoomFit(): void {
+    this.zoom = 1
+    this.scroll = 0
+    this.requestDraw()
   }
 
   zoomBy(factor: number, aroundX = this.width / 2): void {
@@ -103,6 +156,35 @@ export class TimelineView {
     return Math.min(this.duration, Math.max(0, this.scroll + (x - PAD) / this.pps))
   }
 
+  private get trackH() {
+    return this.layout.thumbH + this.layout.gap + this.layout.waveH
+  }
+
+  /**
+   * Pulls time `t` onto the nearest edit point, end of the edit or the playhead when it is a few pixels
+   * away. `withPlayhead` is off while the playhead itself is being dragged.
+   */
+  private snap(t: number, withPlayhead = true): number {
+    if (!this.snapping) return t
+    let best = t
+    let bestPx = SNAP_PX
+    const consider = (c: number) => {
+      const px = Math.abs(c - t) * this.pps
+      if (px <= bestPx) {
+        bestPx = px
+        best = c
+      }
+    }
+    let offset = 0
+    consider(0)
+    for (const clip of this.store.getState().clips) {
+      offset += clipLength(clip)
+      consider(offset)
+    }
+    if (withPlayhead) consider(this.player.time)
+    return best
+  }
+
   private clampScroll() {
     const visible = (this.width - 2 * PAD) / this.pps
     this.scroll = Math.min(Math.max(0, this.scroll), Math.max(0, this.duration - visible))
@@ -113,9 +195,9 @@ export class TimelineView {
     const dpr = window.devicePixelRatio || 1
     this.width = parent.clientWidth
     this.canvas.width = Math.round(this.width * dpr)
-    this.canvas.height = Math.round(TIMELINE_HEIGHT * dpr)
+    this.canvas.height = Math.round(this.height * dpr)
     this.canvas.style.width = `${this.width}px`
-    this.canvas.style.height = `${TIMELINE_HEIGHT}px`
+    this.canvas.style.height = `${this.height}px`
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     this.clampScroll()
     this.draw()
@@ -130,6 +212,8 @@ export class TimelineView {
       rulerFont: `11px ${css('--mono')}`,
       accent: css('--accent'),
       accentSoft: css('--accent-soft'),
+      lane: css('--tl-lane'),
+      text: css('--text'),
     }
   }
 
@@ -170,9 +254,18 @@ export class TimelineView {
   private draw() {
     const { ctx, width } = this
     const c = this.colors
-    ctx.clearRect(0, 0, width, TIMELINE_HEIGHT)
+    const { thumbH, waveH, gap } = this.layout
+    const trackH = this.trackH
+    ctx.clearRect(0, 0, width, this.height)
 
     this.drawRuler()
+
+    if (gap > 0) {
+      // Separate tracks: each one is a lane across the whole width.
+      ctx.fillStyle = c.lane
+      ctx.fillRect(0, TRACK_TOP - 2, width, thumbH + 4)
+      ctx.fillRect(0, TRACK_TOP + thumbH + gap - 2, width, waveH + 4)
+    }
 
     const { clips, selection } = this.store.getState()
     let offset = 0
@@ -190,10 +283,10 @@ export class TimelineView {
       const a = this.xAt(Math.min(selection.a, selection.b))
       const b = this.xAt(Math.max(selection.a, selection.b))
       ctx.fillStyle = c.accentSoft
-      ctx.fillRect(a, TRACK_TOP - 4, b - a, TRACK_H + 8)
+      ctx.fillRect(a, TRACK_TOP - 4, b - a, trackH + 8)
       ctx.fillStyle = c.accent
-      ctx.fillRect(a - 1, TRACK_TOP - 4, 2, TRACK_H + 8)
-      ctx.fillRect(b - 1, TRACK_TOP - 4, 2, TRACK_H + 8)
+      ctx.fillRect(a - 1, TRACK_TOP - 4, 2, trackH + 8)
+      ctx.fillRect(b - 1, TRACK_TOP - 4, 2, trackH + 8)
     }
   }
 
@@ -223,29 +316,40 @@ export class TimelineView {
   private drawClip(clip: Clip, x0: number, x1: number, selected: boolean) {
     const { ctx, media } = this
     const c = this.colors
+    const { thumbH, waveH, gap } = this.layout
     const left = x0 + CLIP_GAP / 2
     const w = Math.max(1, x1 - x0 - CLIP_GAP)
-    const r = Math.min(7, w / 2)
+    const r = Math.min(gap > 0 ? 5 : 7, w / 2)
+    const waveTop = TRACK_TOP + thumbH + gap
+    /** The clip's outline: one block, or its picture part and its sound part on their own tracks. */
+    const outline = (inset: number) => {
+      ctx.beginPath()
+      if (gap > 0) {
+        ctx.roundRect(left + inset, TRACK_TOP + inset, w - 2 * inset, thumbH - 2 * inset, r)
+        ctx.roundRect(left + inset, waveTop + inset, w - 2 * inset, waveH - 2 * inset, r)
+      } else {
+        ctx.roundRect(left + inset, TRACK_TOP + inset, w - 2 * inset, thumbH + waveH - 2 * inset, r)
+      }
+    }
 
     ctx.save()
-    ctx.beginPath()
-    ctx.roundRect(left, TRACK_TOP, w, TRACK_H, r)
+    outline(0)
     ctx.clip()
     ctx.fillStyle = c.clip
-    ctx.fillRect(left, TRACK_TOP, w, THUMB_H)
+    ctx.fillRect(left, TRACK_TOP, w, thumbH)
     ctx.fillStyle = c.waveBg
-    ctx.fillRect(left, TRACK_TOP + THUMB_H, w, WAVE_H)
+    ctx.fillRect(left, waveTop, w, waveH)
 
     // Thumbnails, tiled from the clip's own start so they don't swim while scrolling.
     const first = media.thumbs[0]
     if (first) {
       const aspect = first.bitmap.width / first.bitmap.height
-      const tileW = Math.max(16, THUMB_H * aspect)
+      const tileW = Math.max(16, thumbH * aspect)
       const startTile = Math.max(0, Math.floor((0 - left) / tileW))
       for (let x = left + startTile * tileW; x < left + w && x < this.width; x += tileW) {
         const local = ((x + tileW / 2 - left) / w) * clipLength(clip)
         const thumb = media.thumbAt(clip.start + Math.min(local, clipLength(clip)))
-        if (thumb) ctx.drawImage(thumb.bitmap, x, TRACK_TOP, tileW, THUMB_H)
+        if (thumb) ctx.drawImage(thumb.bitmap, x, TRACK_TOP, tileW, thumbH)
       }
     }
 
@@ -253,8 +357,8 @@ export class TimelineView {
     const peaks = media.peaks
     if (peaks) {
       const rate = media.peakRate
-      const mid = TRACK_TOP + THUMB_H + WAVE_H / 2
-      const half = WAVE_H / 2 - 3
+      const mid = waveTop + waveH / 2
+      const half = waveH / 2 - 3
       ctx.fillStyle = c.wave
       const from = Math.max(Math.floor(left), 0)
       const to = Math.min(Math.ceil(left + w), this.width)
@@ -269,13 +373,25 @@ export class TimelineView {
         ctx.fillRect(x, mid - h, 1, h * 2)
       }
     }
+
+    // The clip's name, on a dark strip so it reads over any picture.
+    if (this.label && w > 70) {
+      const x = Math.max(left, 0)
+      ctx.font = `500 10px ${css('--mono')}`
+      ctx.textBaseline = 'middle'
+      const text = this.label
+      const textW = Math.min(ctx.measureText(text).width + 12, left + w - x)
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)'
+      ctx.fillRect(x, TRACK_TOP, textW, 16)
+      ctx.fillStyle = c.text
+      ctx.fillText(text, x + 6, TRACK_TOP + 8.5, Math.max(0, textW - 10))
+    }
     ctx.restore()
 
     if (selected) {
       ctx.strokeStyle = c.accent
       ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.roundRect(left + 1, TRACK_TOP + 1, w - 2, TRACK_H - 2, r)
+      outline(1)
       ctx.stroke()
     }
   }
@@ -289,6 +405,13 @@ export class TimelineView {
     const t = this.timeAt(x)
     const sel = this.store.getState().selection
     const playheadX = this.xAt(this.player.time)
+
+    if (this.tool === 'razor' && y >= TRACK_TOP) {
+      // The razor cuts where you click, and nothing else.
+      const { clips } = this.store.getState()
+      this.store.commit(splitAt(clips, this.snap(t)))
+      return
+    }
 
     if (sel?.kind === 'range' && y >= TRACK_TOP - 4) {
       // Grab an edge of the current selection to adjust it.
@@ -316,10 +439,18 @@ export class TimelineView {
     const { x, y } = this.local(e)
     if (!this.drag) {
       const playheadX = this.xAt(this.player.time)
-      this.canvas.style.cursor = y < TRACK_TOP || Math.abs(x - playheadX) <= 7 ? 'ew-resize' : 'pointer'
+      const razor = this.tool === 'razor' && y >= TRACK_TOP
+      this.guide.hidden = !razor
+      if (razor) {
+        this.guide.style.transform = `translateX(${Math.round(this.xAt(this.snap(this.timeAt(x))))}px)`
+        this.canvas.style.cursor = 'crosshair'
+      } else {
+        this.canvas.style.cursor = y < TRACK_TOP || Math.abs(x - playheadX) <= 7 ? 'ew-resize' : 'pointer'
+      }
       return
     }
-    const t = this.timeAt(x)
+    // The playhead only snaps with Shift held, like in editing software; a selection edge always does.
+    const t = this.drag.kind === 'scrub' ? (e.shiftKey ? this.snap(this.timeAt(x), false) : this.timeAt(x)) : this.snap(this.timeAt(x), false)
     if (this.drag.kind === 'scrub') {
       this.player.seek(t)
     } else if (this.drag.kind === 'pending') {
@@ -344,6 +475,10 @@ export class TimelineView {
     const loc = locate(this.store.getState().clips, t)
     const selection: Selection = loc ? { kind: 'clip', id: loc.clip.id } : null
     this.store.select(selection)
+  }
+
+  private onPointerLeave = () => {
+    this.guide.hidden = true
   }
 
   private onWheel = (e: WheelEvent) => {

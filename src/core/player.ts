@@ -31,6 +31,11 @@ export class Player {
   private listeners = new Set<Listener>()
   private _time = 0
   private _muted = false
+  /** Forward playback speed (1, 2 or 4). */
+  private rate = 1
+  /** Speed of the backwards shuttle (1, 2 or 4), or 0 when not shuttling backwards. */
+  private reverse = 0
+  private reverseLast = 0
   onError: ((message: string) => void) | null = null
 
   constructor(url: string) {
@@ -65,7 +70,13 @@ export class Player {
   }
 
   get isPlaying(): boolean {
-    return this.playing
+    return this.playing || this.reverse > 0
+  }
+
+  /** Signed playback speed: 0 when stopped, 2 at double speed, -1 when shuttling backwards. */
+  get shuttleRate(): number {
+    if (this.reverse) return -this.reverse
+    return this.playing ? this.rate : 0
   }
 
   get muted(): boolean {
@@ -76,6 +87,10 @@ export class Player {
     this._muted = m
     this.active.muted = m
     this.emit()
+  }
+
+  toggleMute(): void {
+    this.muted = !this._muted
   }
 
   /** Current timeline time, in seconds. */
@@ -101,9 +116,14 @@ export class Player {
 
   play(): void {
     if (this.clips.length === 0) return
+    if (this.reverse) {
+      this.reverse = 0
+      cancelAnimationFrame(this.raf)
+    }
     if (this._time >= this.duration - 0.02) this.seek(0)
     this.playing = true
     this.active.muted = this._muted
+    this.active.playbackRate = this.rate
     this.active.play().catch(() => {
       this.playing = false
       this.emit()
@@ -113,10 +133,44 @@ export class Player {
   }
 
   pause(): void {
+    const wasForward = this.playing
     this.playing = false
+    this.reverse = 0
     this.active.pause()
     cancelAnimationFrame(this.raf)
-    this.syncTimeFromVideo()
+    // Backwards, the time is driven by seeks: the video may still be catching up, so don't read it.
+    if (wasForward) this.syncTimeFromVideo()
+    this.setRate(1)
+    this.emit()
+  }
+
+  /**
+   * J and L of the editing keyboards. Forward: plays, then doubles the speed on each call (up to 4x).
+   * Backward: the same, in reverse. The browser can't play a video backwards, so reverse is a fast
+   * series of seeks, without sound.
+   */
+  shuttle(direction: 1 | -1): void {
+    if (this.clips.length === 0) return
+    if (direction === 1) {
+      if (this.playing) {
+        this.setRate(Math.min(4, this.rate * 2))
+        this.emit()
+      } else {
+        this.setRate(1)
+        this.play()
+      }
+      return
+    }
+    if (this.reverse) {
+      this.reverse = Math.min(4, this.reverse * 2)
+      this.emit()
+      return
+    }
+    if (this.playing) this.pause()
+    if (this._time <= 0) return
+    this.reverse = 1
+    this.reverseLast = performance.now()
+    this.raf = requestAnimationFrame(this.reverseLoop)
     this.emit()
   }
 
@@ -156,6 +210,25 @@ export class Player {
       v.load()
     }
     this.listeners.clear()
+  }
+
+  private setRate(rate: number): void {
+    this.rate = rate
+    for (const v of this.videos) v.playbackRate = rate
+  }
+
+  private reverseLoop = () => {
+    if (!this.reverse) return
+    const now = performance.now()
+    const t = this._time - ((now - this.reverseLast) / 1000) * this.reverse
+    this.reverseLast = now
+    if (t <= 0) {
+      this.reverse = 0
+      this.seek(0)
+      return
+    }
+    this.seek(t)
+    this.raf = requestAnimationFrame(this.reverseLoop)
   }
 
   private onSeeked = (e: Event) => {
@@ -233,6 +306,7 @@ export class Player {
       this.activeSlot = 1 - this.activeSlot
       const incoming = this.active
       incoming.muted = this._muted
+      incoming.playbackRate = this.rate
       incoming.classList.add('is-active')
       outgoing.classList.remove('is-active')
       incoming.play().catch(() => {})
