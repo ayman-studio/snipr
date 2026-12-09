@@ -24,13 +24,13 @@ export function PropertiesPanel({ project, sources, selection, fps, size, onVolu
 
   if (clips.length === 0) {
     return (
-      <section className="adv-panel adv-props" aria-label="Properties">
-        <div className="adv-empty">
+      <section className="ed-panel ed-props" aria-label="Properties">
+        <div className="ed-empty">
           <EmptyIcon />
           <strong>No clip selected</strong>
           <span>Click a clip on the timeline or in the preview to edit it.</span>
         </div>
-        <dl className="adv-facts is-sequence">
+        <dl className="ed-facts is-sequence">
           <div>
             <dt>sequence</dt>
             <dd>
@@ -60,13 +60,13 @@ export function PropertiesPanel({ project, sources, selection, fps, size, onVolu
   const picture = pictures.length === 1 ? pictures[0] : null
 
   return (
-    <section className="adv-panel adv-props" aria-label="Properties">
-      <header className="adv-panel-head">
+    <section className="ed-panel ed-props" aria-label="Properties">
+      <header className="ed-panel-head">
         <h2>{clips.length > 2 || (clips.length === 2 && !linked) ? `${clips.length} clips` : 'clip'}</h2>
       </header>
-      <div className="adv-props-body">
-        {one && <p className="adv-props-name">{one.file.name}</p>}
-        <dl className="adv-facts">
+      <div className="ed-props-body">
+        {one && <p className="ed-props-name">{one.file.name}</p>}
+        <dl className="ed-facts">
           <div>
             <dt>tracks</dt>
             <dd>{[...new Set(clips.map((c) => trackName(project, c.track)))].join(' · ')}</dd>
@@ -116,7 +116,7 @@ export function PropertiesPanel({ project, sources, selection, fps, size, onVolu
         {picture && <FrameFields key={picture.id} clip={picture} size={size} onChange={onTransform} />}
 
         {audio.length > 0 && (
-          <label className="adv-volume">
+          <label className="ed-volume">
             <span>
               volume <b>{Math.round(volume * 100)}%</b>
             </span>
@@ -133,7 +133,7 @@ export function PropertiesPanel({ project, sources, selection, fps, size, onVolu
           </label>
         )}
 
-        <div className="adv-props-actions">
+        <div className="ed-props-actions">
           {linked && (
             <button type="button" className="btn btn-small" onClick={() => onUnlink(selection)} data-tip="move and cut the picture and the sound separately">
               <LinkIcon broken /> Unlink sound
@@ -158,14 +158,14 @@ function FrameFields({ clip, size, onChange }: { clip: PClip; size: { width: num
   }
   const scale = Math.round(fit.scale * 100)
   return (
-    <div className="adv-frame-fields">
-      <div className="adv-frame-head">
+    <div className="ed-frame-fields">
+      <div className="ed-frame-head">
         <span>position &amp; size</span>
         <button type="button" className="btn btn-small btn-quiet" onClick={() => onChange(clip.id, IDENTITY, true)} disabled={isIdentity(clip.fit)} data-tip="fit the frame, centred">
           Reset
         </button>
       </div>
-      <div className="adv-frame-xy">
+      <div className="ed-frame-xy">
         <label>
           <span>x</span>
           <input type="number" step={1} value={Math.round(fit.x * size.width)} onChange={(e) => set({ x: num(e.target.value, 0) / size.width }, true)} />

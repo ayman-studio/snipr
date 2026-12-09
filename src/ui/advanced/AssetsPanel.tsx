@@ -24,7 +24,7 @@ export function AssetsPanel({ sources, used, filter, onImport, onAdd, onRemove }
 
   return (
     <section
-      className={over ? 'adv-panel adv-assets is-over' : 'adv-panel adv-assets'}
+      className={over ? 'ed-panel ed-assets is-over' : 'ed-panel ed-assets'}
       aria-label="Assets"
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return
@@ -44,7 +44,7 @@ export function AssetsPanel({ sources, used, filter, onImport, onAdd, onRemove }
         onImport([...e.dataTransfer.files])
       }}
     >
-      <header className="adv-panel-head">
+      <header className="ed-panel-head">
         <h2>{filter === 'audio' ? 'audio' : 'assets'}</h2>
         <button type="button" className="btn btn-small" onClick={() => input.current?.click()}>
           <ImportIcon size={15} /> Import
@@ -63,17 +63,17 @@ export function AssetsPanel({ sources, used, filter, onImport, onAdd, onRemove }
       </header>
 
       {shown.length === 0 ? (
-        <button type="button" className="adv-drop" onClick={() => input.current?.click()}>
+        <button type="button" className="ed-drop" onClick={() => input.current?.click()}>
           <ImportIcon size={26} />
           <strong>{filter === 'audio' ? 'Drop music or sounds' : 'Drop videos, sounds or images'}</strong>
           <span>or click to browse</span>
         </button>
       ) : (
-        <ul className="adv-tiles">
+        <ul className="ed-tiles">
           {shown.map((s) => (
             <li
               key={s.id}
-              className={s.missing ? 'adv-tile is-error is-missing' : s.error ? 'adv-tile is-error' : s.loading ? 'adv-tile is-loading' : 'adv-tile'}
+              className={s.missing ? 'ed-tile is-error is-missing' : s.error ? 'ed-tile is-error' : s.loading ? 'ed-tile is-loading' : 'ed-tile'}
               draggable={!s.loading && !s.error}
               onDragStart={(e) => {
                 e.dataTransfer.setData(SOURCE_MIME, String(s.id))
@@ -84,21 +84,21 @@ export function AssetsPanel({ sources, used, filter, onImport, onAdd, onRemove }
               onDoubleClick={() => !s.loading && !s.error && onAdd(s)}
               data-tip={s.missing ? 'this file is no longer in the browser: drop it again to bring its clips back' : (s.error ?? 'drag to the timeline · double-click to add at the playhead')}
             >
-              <div className="adv-tile-thumb">
+              <div className="ed-tile-thumb">
                 <SourceThumb source={s} />
-                {!s.loading && !s.error && s.kind !== 'image' && <span className="adv-tile-time">{timecode(s.media.info.duration)}</span>}
+                {!s.loading && !s.error && s.kind !== 'image' && <span className="ed-tile-time">{timecode(s.media.info.duration)}</span>}
                 {!s.loading && !s.error && (
-                  <button type="button" className="adv-tile-add" onClick={() => onAdd(s)} aria-label={`Add ${s.file.name} at the playhead`} data-tip="add at the playhead">
+                  <button type="button" className="ed-tile-add" onClick={() => onAdd(s)} aria-label={`Add ${s.file.name} at the playhead`} data-tip="add at the playhead">
                     <PlusIcon />
                   </button>
                 )}
                 {!used.has(s.id) && (
-                  <button type="button" className="adv-tile-remove" onClick={() => onRemove(s)} aria-label={`Remove ${s.file.name}`} data-tip="remove from the project">
+                  <button type="button" className="ed-tile-remove" onClick={() => onRemove(s)} aria-label={`Remove ${s.file.name}`} data-tip="remove from the project">
                     <CloseIcon size={12} />
                   </button>
                 )}
               </div>
-              <span className="adv-tile-name">{s.missing ? `missing · ${s.file.name}` : s.error ? 'Can’t read this file' : s.file.name}</span>
+              <span className="ed-tile-name">{s.missing ? `missing · ${s.file.name}` : s.error ? 'Can’t read this file' : s.file.name}</span>
             </li>
           ))}
         </ul>

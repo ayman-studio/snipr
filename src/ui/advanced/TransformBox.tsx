@@ -140,12 +140,12 @@ export function TransformBox({ store, player, size }: Props) {
   }
 
   return (
-    <div className="adv-hit" ref={layer} onPointerDown={onPointerDown}>
-      <div className="adv-guide is-v" ref={guideV} hidden />
-      <div className="adv-guide is-h" ref={guideH} hidden />
-      <div className="adv-box" ref={box} hidden>
+    <div className="ed-hit" ref={layer} onPointerDown={onPointerDown}>
+      <div className="ed-guide is-v" ref={guideV} hidden />
+      <div className="ed-guide is-h" ref={guideH} hidden />
+      <div className="ed-box" ref={box} hidden>
         {CORNERS.map((c) => (
-          <span key={c} className={`adv-handle is-${c}`} data-corner={c} />
+          <span key={c} className={`ed-handle is-${c}`} data-corner={c} />
         ))}
       </div>
     </div>

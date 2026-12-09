@@ -652,8 +652,8 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
   const ratio = seq.width / seq.height
 
   return (
-    <div className="adv" style={{ '--adv-tl': `${timelineH}px` } as React.CSSProperties}>
-      <header className="adv-bar">
+    <div className="ed" style={{ '--ed-tl': `${timelineH}px` } as React.CSSProperties}>
+      <header className="ed-bar">
         <HomeLink
           warning={
             autosave
@@ -663,7 +663,7 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
           onLeave={onHome}
           disabled={exporting}
         />
-        <input className="adv-name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" spellCheck={false} />
+        <input className="ed-name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" spellCheck={false} />
         {autosave && <SaveBadge status={saveStatus} />}
         <ModeSwitch mode="advanced" onChange={toSimple} disabled={exporting} />
         <div className="bar-actions">
@@ -673,7 +673,7 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
           <button type="button" className="btn btn-icon" onClick={() => store.redo()} disabled={!state.canRedo} data-tip={withKey('redo', 'redo')} aria-label="Redo">
             <UndoIcon flip />
           </button>
-          <button type="button" className="btn btn-icon adv-keys" onClick={() => setShowKeys(true)} data-tip={withKey('keyboard shortcuts', 'help')} aria-label="Keyboard shortcuts">
+          <button type="button" className="btn btn-icon ed-keys" onClick={() => setShowKeys(true)} data-tip={withKey('keyboard shortcuts', 'help')} aria-label="Keyboard shortcuts">
             <KeyboardIcon />
           </button>
           {simpleCuts ? (
@@ -684,8 +684,8 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
         </div>
       </header>
 
-      <div className="adv-top">
-        <nav className="adv-rail" aria-label="Panels">
+      <div className="ed-top">
+        <nav className="ed-rail" aria-label="Panels">
           <RailButton tab="media" current={tab} onPick={setTab} label="Media" icon={<MediaIcon />} />
           <RailButton tab="audio" current={tab} onPick={setTab} label="Audio" icon={<MusicIcon />} />
           <RailButton tab="text" current={tab} onPick={setTab} label="Text" icon={<TextIcon />} soon />
@@ -695,16 +695,16 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
 
         <AssetsPanel sources={state.sources} used={used} filter={tab === 'audio' ? 'audio' : 'all'} onImport={importFiles} onAdd={(s) => placeAt(s, player.time, null)} onRemove={removeSource} />
 
-        <section className="adv-panel adv-viewer" aria-label="Viewer" ref={screen}>
-          <div className={view === 'fit' ? 'adv-stage' : 'adv-stage is-zoomed'} ref={stage}>
-            <div className="adv-frame" ref={frameEl} style={{ aspectRatio: `${seq.width} / ${seq.height}`, width: view === 'fit' ? `min(100cqw, calc(100cqh * ${ratio}))` : `${Math.round(seq.width * view)}px` }}>
-              <div className="adv-screen" ref={previewHost} />
+        <section className="ed-panel ed-viewer" aria-label="Viewer" ref={screen}>
+          <div className={view === 'fit' ? 'ed-stage' : 'ed-stage is-zoomed'} ref={stage}>
+            <div className="ed-frame" ref={frameEl} style={{ aspectRatio: `${seq.width} / ${seq.height}`, width: view === 'fit' ? `min(100cqw, calc(100cqh * ${ratio}))` : `${Math.round(seq.width * view)}px` }}>
+              <div className="ed-screen" ref={previewHost} />
               <TransformBox store={store} player={player} size={seq} />
             </div>
           </div>
-          <div className="adv-transport">
-            <span className="adv-time" ref={timeEl} aria-live="off" />
-            <div className="adv-transport-mid">
+          <div className="ed-transport">
+            <span className="ed-time" ref={timeEl} aria-live="off" />
+            <div className="ed-transport-mid">
               <button type="button" className="btn btn-icon btn-quiet" onClick={() => player.step(-frame)} data-tip={withKey('one frame back', 'frameBack')} aria-label="One frame back">
                 <StepIcon />
               </button>
@@ -716,7 +716,7 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
               </button>
               {shuttle !== 0 && shuttle !== 1 && <span className="shuttle">{shuttle < 0 ? `−${-shuttle}×` : `${shuttle}×`}</span>}
             </div>
-            <div className="adv-transport-end">
+            <div className="ed-transport-end">
               <ViewZoomMenu value={view} fitScale={fitScale} onChange={setView} />
               <button
                 type="button"
@@ -744,11 +744,11 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
         />
       </div>
 
-      <div className="adv-split" onPointerDown={startResize} role="separator" aria-orientation="horizontal" aria-label="Resize the timeline" />
+      <div className="ed-split" onPointerDown={startResize} role="separator" aria-orientation="horizontal" aria-label="Resize the timeline" />
 
-      <section className="adv-panel adv-timeline" aria-label="Timeline">
-        <div className="adv-tools">
-          <div className="adv-tool-group" role="group" aria-label="Tools">
+      <section className="ed-panel ed-timeline" aria-label="Timeline">
+        <div className="ed-tools">
+          <div className="ed-tool-group" role="group" aria-label="Tools">
             <ToolButton on={tool === 'select'} onClick={() => setTool('select')} label="selection" action="selectTool">
               <PointerIcon />
             </ToolButton>
@@ -776,7 +776,7 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
               <MarkerIcon />
             </ToolButton>
           </div>
-          <div className="adv-tool-group is-end" role="group" aria-label="Timeline options">
+          <div className="ed-tool-group is-end" role="group" aria-label="Timeline options">
             <ToolButton on={snapping} onClick={() => setSnapping((on) => !on)} label="snapping" action="snapping">
               <MagnetIcon />
             </ToolButton>
@@ -788,7 +788,7 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
               −
             </button>
             <input
-              className="adv-zoom"
+              className="ed-zoom"
               type="range"
               min={0}
               max={1000}
@@ -834,8 +834,8 @@ function SaveBadge({ status }: { status: SaveStatus }) {
       ? `the edit couldn’t be saved in this browser: ${status.message}`
       : 'saved in this browser as you edit, files included · nothing is sent anywhere'
   return (
-    <span className={`adv-saved is-${status.kind}`} data-tip={tip} role="status">
-      <span className="adv-saved-dot" aria-hidden="true" />
+    <span className={`ed-saved is-${status.kind}`} data-tip={tip} role="status">
+      <span className="ed-saved-dot" aria-hidden="true" />
       {label}
     </span>
   )
@@ -854,7 +854,7 @@ function RailButton({ tab, current, onPick, label, icon, soon = false }: { tab: 
   return (
     <button
       type="button"
-      className={current === tab ? 'adv-rail-btn is-on' : 'adv-rail-btn'}
+      className={current === tab ? 'ed-rail-btn is-on' : 'ed-rail-btn'}
       onClick={() => !soon && onPick(tab)}
       aria-pressed={current === tab}
       aria-disabled={soon}
