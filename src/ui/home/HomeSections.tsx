@@ -1,5 +1,5 @@
 import Lenis from 'lenis'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { readTotals, statsEnabled } from '../../core/stats'
 import { WHATS_NEW_EVENT } from '../events'
 import { FilmMark } from '../FilmMark'
@@ -394,13 +394,7 @@ export default function HomeSections({ onPick }: Props) {
           <h2 className="hs-title">questions.</h2>
           <div className="hs-faq">
             {FAQ.map((item, i) => (
-              <details key={item.q} open={i === 0}>
-                <summary>
-                  <Icon name={item.icon} />
-                  {item.q}
-                </summary>
-                <p>{item.a}</p>
-              </details>
+              <FaqItem key={item.q} icon={item.icon} question={item.q} answer={item.a} startOpen={i === 0} />
             ))}
           </div>
           <p className="hs-tiny">
@@ -519,6 +513,26 @@ function MarkCell({ mark }: { mark: Mark }) {
     <span className="mark is-some" role="img" aria-label="sometimes">
       ◐
     </span>
+  )
+}
+
+/** One question. The answer slides open (its row grows from 0fr to 1fr), the plus turns into a minus. */
+function FaqItem({ icon, question, answer, startOpen }: { icon: IconName; question: string; answer: string; startOpen: boolean }) {
+  const [open, setOpen] = useState(startOpen)
+  const id = useId()
+  return (
+    <div className={open ? 'hs-faq-item is-open' : 'hs-faq-item'}>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((was) => !was)}>
+        <Icon name={icon} />
+        <span>{question}</span>
+        <span className="hs-faq-sign" aria-hidden="true" />
+      </button>
+      <div id={id} className="hs-faq-answer" inert={!open}>
+        <div>
+          <p>{answer}</p>
+        </div>
+      </div>
+    </div>
   )
 }
 

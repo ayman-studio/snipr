@@ -731,46 +731,119 @@
   background: var(--bg);
 }
 
-.hs-faq details {
+.hs-faq-item {
   border-top: 1px solid var(--line);
+  --faq-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.hs-faq summary {
+.hs-faq-item > button {
   display: flex;
   align-items: center;
   gap: 14px;
+  width: 100%;
   padding: 16px 0;
-  list-style: none;
+  border: 0;
+  background: none;
+  color: #d4d4d4;
+  font: 500 17px / 1.5 var(--sans);
+  text-align: left;
   cursor: pointer;
-  font-size: 17px;
-  font-weight: 500;
+  transition: color 200ms;
 }
 
-.hs-faq summary::-webkit-details-marker {
-  display: none;
+.hs-faq-item > button:hover,
+.hs-faq-item.is-open > button {
+  color: var(--text);
 }
 
-.hs-faq summary svg {
+.hs-faq-item > button > svg {
   flex-shrink: 0;
-  color: var(--muted);
+  color: var(--subtle);
+  transition: color 200ms, transform 400ms var(--faq-ease);
 }
 
-.hs-faq summary::after {
-  content: '+';
+.hs-faq-item > button:hover > svg,
+.hs-faq-item.is-open > button > svg {
+  color: var(--text);
+}
+
+.hs-faq-item > button:hover > svg {
+  transform: translateX(2px);
+}
+
+/* Two thin bars: a plus that folds into a minus. */
+.hs-faq-sign {
+  position: relative;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
   margin-left: auto;
-  font: 400 22px / 1 var(--mono);
-  color: var(--muted);
-  transition: transform 200ms;
+  transition: transform 450ms var(--faq-ease);
 }
 
-.hs-faq details[open] summary::after {
-  transform: rotate(45deg);
+.hs-faq-sign::before,
+.hs-faq-sign::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1.5px;
+  margin-top: -0.75px;
+  border-radius: 1px;
+  background: var(--muted);
+  transition: transform 450ms var(--faq-ease), background 200ms;
 }
 
-.hs-faq p {
+.hs-faq-sign::after {
+  transform: rotate(90deg);
+}
+
+.hs-faq-item > button:hover .hs-faq-sign::before,
+.hs-faq-item > button:hover .hs-faq-sign::after,
+.hs-faq-item.is-open .hs-faq-sign::before,
+.hs-faq-item.is-open .hs-faq-sign::after {
+  background: var(--text);
+}
+
+.hs-faq-item.is-open .hs-faq-sign {
+  transform: rotate(180deg);
+}
+
+.hs-faq-item.is-open .hs-faq-sign::after {
+  transform: rotate(0deg);
+}
+
+.hs-faq-answer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 450ms var(--faq-ease);
+}
+
+.hs-faq-item.is-open .hs-faq-answer {
+  grid-template-rows: 1fr;
+}
+
+.hs-faq-answer > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.hs-faq-answer p {
   margin: 0;
   padding: 0 0 18px 30px;
   color: var(--muted);
+  opacity: 0;
+  transform: translateY(-8px);
+  filter: blur(3px);
+  transition: opacity 200ms, transform 450ms var(--faq-ease), filter 300ms;
+}
+
+.hs-faq-item.is-open .hs-faq-answer p {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  transition-delay: 80ms;
 }
 
 /* ---- The end: a timeline ruler, then the last call to action ----------------------------------- */
@@ -1047,6 +1120,12 @@
   .hs *,
   .hs *::before {
     animation: none !important;
+  }
+
+  .hs-faq-item *,
+  .hs-faq-item *::before,
+  .hs-faq-item *::after {
+    transition: none !important;
   }
 
   .demo-clip.is-gone,
