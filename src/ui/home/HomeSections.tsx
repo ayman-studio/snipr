@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { readTotals, statsEnabled } from '../../core/stats'
 import { WHATS_NEW_EVENT } from '../events'
 import { FilmMark } from '../FilmMark'
-import ShapeGrid from '../shapegrid/ShapeGrid'
+import Floor from '../backdrop/Floor'
 import { CanvaLogo, CapCutLogo, ClipchampLogo, KapwingLogo } from './logos'
 import './home.css'
 
@@ -194,27 +194,19 @@ export default function HomeSections({ onPick }: Props) {
 
   return (
     <>
-      {/* React Bits ShapeGrid: a tilted grid of squares drifting upwards, a
-          fixed layer behind every section. It reads the pointer through window events, so it takes no
-          click. */}
+      {/* The floor grid: a tilted grid of squares drifting upwards, a fixed
+          layer behind every section. It reads the pointer through window events, so it takes no click. */}
       <div className="hs-grid-bg" aria-hidden="true">
-        <ShapeGrid
-          shape="square"
-          direction="up"
-          lineColor="#262626"
-          hoverColor="#ffffff"
-          hoverFillColor="#262626"
-          fillOpacity={0}
+        <Floor
           cellSize={80}
-          speed={0.5}
-          tiltX={40}
-          tiltY={0}
-          rainbow={false}
+          tilt={40}
+          speed={30}
+          lineColor="#262626"
+          lightColor="#ffffff"
           lineWidth={0.5}
           radius={2}
           trail={0.5}
           glow={0.45}
-          fade={0}
           paused={!gridOn}
         />
       </div>

@@ -3,7 +3,7 @@ import { InfoBar } from './InfoBar'
 import { Wordmark } from './Wordmark'
 
 // The animated background loads in its own chunk after the page is up: it never delays the drop box.
-const Heatwave = lazy(() => import('./heatwave/Heatwave'))
+const Waves = lazy(() => import('./backdrop/Waves'))
 // Same for the 3D mark: its box is reserved, the canvas fades in once the first frame is drawn.
 const Film3D = lazy(() => import('./film3d/Film3D'))
 // And for the light that trails behind the cursor. It is for real cursors only (no touch screens),
@@ -80,17 +80,16 @@ export function DropScreen({ loading: opening, incoming, error, onOpen }: Props)
       <main className="hero">
         <div className="hero-bg" aria-hidden="true">
           <Suspense fallback={null}>
-            <Heatwave
+            <Waves
               colors={['#737373', '#e5e5e5', '#525252']}
-              source="bottom"
               spacing={1}
               spread={1}
               heat={1}
               speed={1}
-              mouseInteraction={true}
-              clickWave={true}
               fill={0.2}
               grain={0.2}
+              pointer
+              clickWave
             />
           </Suspense>
         </div>

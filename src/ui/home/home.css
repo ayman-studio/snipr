@@ -4,7 +4,7 @@
   stop for people who asked their system for less motion.
 */
 
-/* The moving grid behind the sections (ShapeGrid): fixed to the window, under the hero (which is opaque
+/* The moving floor grid behind the sections (backdrop/Floor.tsx): fixed to the window, under the hero (which is opaque
    and above it) and under every section. */
 .hs-grid-bg {
   position: fixed;
