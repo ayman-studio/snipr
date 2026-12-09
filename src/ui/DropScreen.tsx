@@ -9,7 +9,7 @@ const Waves = lazy(() => import('./backdrop/Waves'))
 const Film3D = lazy(() => import('./film3d/Film3D'))
 // And for the light that trails behind the cursor. It is for real cursors only (no touch screens),
 // and not for people who asked their system for less motion.
-const GlowCursor = lazy(() => import('./glowcursor/GlowCursor'))
+const Trail = lazy(() => import('./backdrop/Trail'))
 // The sections under the hero (how it works, pricing, FAQ...) come in their own chunk too.
 const HomeSections = lazy(() => import('./home/HomeSections'))
 const wantsGlow = window.matchMedia?.('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches ?? false
@@ -162,21 +162,8 @@ export function DropScreen({ loading: opening, incoming, error, onOpen, saved, o
 
       {wantsGlow && (
         <Suspense fallback={null}>
-          {/* One pixel per CSS pixel is enough for a soft light, and normal blending looks the same as
-              screen for a white light: both keep this third full-window canvas cheap. */}
-          <GlowCursor
-            className="home-glow"
-            color="#ffffff"
-            intensity={0.3}
-            trailWidth={1}
-            linger={1.4}
-            glow={1}
-            clickBurst
-            theme="dark"
-            blendMode="normal"
-            maxDevicePixelRatio={1}
-            aria-hidden="true"
-          />
+          {/* The light that trails behind the cursor. */}
+          <Trail className="home-glow" intensity={0.3} width={1} linger={1.4} glow={1} clickBurst />
         </Suspense>
       )}
 

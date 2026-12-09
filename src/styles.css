@@ -355,13 +355,15 @@ button {
   background: radial-gradient(ellipse 52% 30% at 50% 40%, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.5) 55%, transparent 100%);
 }
 
-/* The light that trails behind the cursor (React Bits GlowCursor): one layer fixed over the window, so it
+/* The light that trails behind the cursor (backdrop/Trail.tsx): one canvas fixed over the window, so it
    follows the cursor over the hero and every section under it while you scroll. It only adds light, and
-   takes no click and no drop. The selector has to outweigh the component's own `.glow-cursor`, whose
-   stylesheet loads later. */
+   takes no click and no drop. */
 .home > .home-glow {
   position: fixed;
   inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
   z-index: 3;
   pointer-events: none;
 }
