@@ -1013,6 +1013,13 @@ button {
   position: relative;
 }
 
+/* Playing at 2x for viewing (held preview or X): the speed button says so, in the accent colour. */
+.speed .is-fast {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
 .speed .speed-menu {
   right: auto;
   left: 0;

@@ -14,11 +14,14 @@ interface Props {
   tip: string
   /** The button's look, from the editor it sits in. */
   className?: string
+  /** Playback sped up for viewing only (held preview or the X key): shown on the button while it lasts. */
+  playback?: number
 }
 
 const speedLabel = (s: number) => `${s}x`
 
-export function SpeedMenu({ value, onChange, disabled, tip, className = 'btn' }: Props) {
+export function SpeedMenu({ value, onChange, disabled, tip, className = 'btn', playback = 1 }: Props) {
+  const fast = playback > 1
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
 
@@ -42,14 +45,14 @@ export function SpeedMenu({ value, onChange, disabled, tip, className = 'btn' }:
     <div className="speed" ref={root}>
       <button
         type="button"
-        className={`${className} ${open ? 'is-on' : ''}`}
+        className={`${className} ${open ? 'is-on' : ''} ${fast ? 'is-fast' : ''}`}
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
         aria-expanded={open}
         aria-haspopup="menu"
-        data-tip={tip}
+        data-tip={fast ? `playing at ${playback}x, pause to go back to 1x` : tip}
       >
-        <SpeedIcon /> {value === null ? 'Mixed' : speedLabel(value)}
+        <SpeedIcon /> {fast ? speedLabel(playback) : value === null ? 'Mixed' : speedLabel(value)}
       </button>
       {open && (
         <div className="view-zoom-menu speed-menu" role="menu">

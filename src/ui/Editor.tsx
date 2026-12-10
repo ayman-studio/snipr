@@ -447,6 +447,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
           </button>
           <SpeedMenu
             value={speedNow}
+            playback={rate}
             onChange={changeSpeed}
             disabled={exporting}
             tip={state.selection ? 'speed of the selection' : 'speed of the whole video (select a clip or a passage to change only that part)'}
