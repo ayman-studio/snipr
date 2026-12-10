@@ -128,8 +128,11 @@ export class TimelineView {
     this.requestDraw()
   }
 
-  zoomBy(factor: number, aroundX = this.width / 2): void {
-    const t = this.timeAt(aroundX)
+  /** Zooms around the playhead: it stays where it is on screen (or comes to the middle if it was out of view). */
+  zoomBy(factor: number): void {
+    const t = Math.min(this.player.time, this.duration)
+    let aroundX = this.xAt(t)
+    if (aroundX < PAD || aroundX > this.width - PAD) aroundX = this.width / 2
     const max = Math.max(1, (MAX_PX_PER_SEC * this.duration) / Math.max(1, this.width - 2 * PAD))
     this.zoom = Math.min(max, Math.max(1, this.zoom * factor))
     this.scroll = t - (aroundX - PAD) / this.pps
@@ -498,11 +501,10 @@ export class TimelineView {
   }
 
   private onWheel = (e: WheelEvent) => {
-    const { x } = this.local(e)
     if (e.ctrlKey || e.metaKey) {
       // Pinch on a trackpad, or Ctrl/Cmd + wheel.
       e.preventDefault()
-      this.zoomBy(Math.exp(-e.deltaY * 0.01), x)
+      this.zoomBy(Math.exp(-e.deltaY * 0.01))
       return
     }
     if (this.zoom <= 1) return
