@@ -469,7 +469,9 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
       <Timeline ref={timeline} store={store} player={player} media={media} />
 
       <p className="hint">
-        {hasSelection
+        {state.selection?.kind === 'clip'
+          ? 'Drag an edge of the clip to shorten it, press Delete to remove it, or export only this part. Esc to cancel.'
+          : hasSelection
           ? 'Press Delete to remove it, or export only this part from the export menu. Esc to cancel.'
           : edited
             ? 'Drag across another passage to remove it, or export when you’re done.'

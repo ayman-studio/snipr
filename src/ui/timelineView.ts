@@ -2,7 +2,7 @@
 // zoom or the size changes. The playhead is a separate DOM element moved with a transform every frame,
 // so playback never triggers a canvas redraw or a React render.
 
-import { type Clip, clipLength, locate, rateOf, splitAt } from '../core/edit'
+import { type Clip, clipLength, locate, MIN_CLIP, makeClip, rateOf, splitAt } from '../core/edit'
 import type { MediaData } from '../core/media'
 import type { Player } from '../core/player'
 import type { EditorStore, Selection } from '../core/store'
@@ -14,6 +14,8 @@ const CLIP_GAP = 3
 const MAX_PX_PER_SEC = 600
 /** How close (in pixels) the pointer must be to an edit point or the playhead to snap to it. */
 const SNAP_PX = 8
+/** How close (in pixels) to a clip's edge the pointer grabs it, to shorten the clip. */
+const EDGE_PX = 6
 
 /**
  * Heights of the picture row and of the sound row. In the simple editor they are stacked into one clip;
@@ -42,6 +44,11 @@ type Drag =
   | { kind: 'scrub' }
   | { kind: 'pending'; x: number; t: number }
   | { kind: 'range'; anchor: number }
+  /**
+   * Shortening a clip by one of its edges. While dragging, the part that goes is darkened and the edit
+   * doesn't move; it is applied on release, and what follows closes the gap.
+   */
+  | { kind: 'trim'; id: number; edge: 'start' | 'end'; from: number; to: number; min: number; max: number; t: number }
 
 export class TimelineView {
   private ctx: CanvasRenderingContext2D
@@ -282,6 +289,20 @@ export class TimelineView {
       offset += len
     }
 
+    if (this.drag?.kind === 'trim') {
+      // The part that goes, darkened, and the new edge.
+      const d = this.drag
+      const a = this.xAt(d.edge === 'start' ? d.from : d.t)
+      const b = this.xAt(d.edge === 'start' ? d.t : d.to)
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.66)'
+      ctx.fillRect(a, TRACK_TOP, b - a, trackH)
+      ctx.fillStyle = c.accent
+      const ex = this.xAt(d.t)
+      ctx.beginPath()
+      ctx.roundRect(ex - 2, TRACK_TOP - 4, 4, trackH + 8, 2)
+      ctx.fill()
+    }
+
     if (selection?.kind === 'range') {
       const a = this.xAt(Math.min(selection.a, selection.b))
       const b = this.xAt(Math.max(selection.a, selection.b))
@@ -412,10 +433,67 @@ export class TimelineView {
       ctx.lineWidth = 2
       outline(1)
       ctx.stroke()
+      // Grips on both edges: they can be dragged to shorten the clip.
+      if (w >= 3 * EDGE_PX + 8) {
+        const h = Math.min(26, (thumbH + gap + waveH) * 0.4)
+        const top = TRACK_TOP + (thumbH + gap + waveH - h) / 2
+        ctx.fillStyle = c.accent
+        for (const gx of [left + 3, left + w - 7]) {
+          ctx.beginPath()
+          ctx.roundRect(gx, top, 4, h, 2)
+          ctx.fill()
+        }
+      }
     }
   }
 
   // ---- interaction --------------------------------------------------------------------------------
+
+  /** The clip edge under the pointer, if any: the side of the pointer says which of two touching clips. */
+  private edgeAt(x: number, y: number): Extract<Drag, { kind: 'trim' }> | null {
+    if (this.tool !== 'select' || y < TRACK_TOP || y > TRACK_TOP + this.trackH) return null
+    let offset = 0
+    let best: Extract<Drag, { kind: 'trim' }> | null = null
+    let bestPx = EDGE_PX + 1
+    for (const clip of this.store.getState().clips) {
+      const len = clipLength(clip)
+      const a = offset
+      const b = offset + len
+      offset = b
+      // Too narrow on screen to grab an edge without meaning the clip itself.
+      if ((b - a) * this.pps < 3 * EDGE_PX) continue
+      const min = MIN_CLIP / rateOf(clip)
+      const ax = this.xAt(a)
+      const bx = this.xAt(b)
+      if (x >= ax - 1 && x - ax < bestPx) {
+        bestPx = x - ax
+        best = { kind: 'trim', id: clip.id, edge: 'start', from: a, to: b, min: a, max: b - min, t: a }
+      }
+      if (x <= bx + 1 && bx - x < bestPx) {
+        bestPx = bx - x
+        best = { kind: 'trim', id: clip.id, edge: 'end', from: a, to: b, min: a + min, max: b, t: b }
+      }
+    }
+    return bestPx <= EDGE_PX ? best : null
+  }
+
+  /** Applies a trim: the clip keeps only what is left of it, and what follows moves up. */
+  private applyTrim(d: Extract<Drag, { kind: 'trim' }>) {
+    const { clips } = this.store.getState()
+    const i = clips.findIndex((c) => c.id === d.id)
+    if (i < 0) return
+    const clip = clips[i]
+    const r = rateOf(clip)
+    const moved = d.edge === 'start' ? d.t - d.from : d.to - d.t
+    if (moved * this.pps < 1) return
+    const next =
+      d.edge === 'start'
+        ? makeClip(Math.min(clip.end - MIN_CLIP, clip.start + (d.t - d.from) * r), clip.end, r)
+        : makeClip(clip.start, Math.max(clip.start + MIN_CLIP, clip.start + (d.t - d.from) * r), r)
+    this.store.commit([...clips.slice(0, i), next, ...clips.slice(i + 1)], { kind: 'clip', id: next.id })
+    // The playhead goes to the new edge: the first frame kept, or the cut after the last one.
+    this.player.seek(d.edge === 'start' ? d.from : d.from + clipLength(next))
+  }
 
   private onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return
@@ -445,6 +523,14 @@ export class TimelineView {
         return
       }
     }
+    // A clip's edge, unless the playhead is closer to the pointer.
+    const edge = this.edgeAt(x, y)
+    if (edge && !(Math.abs(x - playheadX) < Math.abs(x - this.xAt(edge.t)))) {
+      if (this.player.isPlaying) this.player.pause()
+      this.drag = edge
+      this.store.select({ kind: 'clip', id: edge.id })
+      return
+    }
     if (y < TRACK_TOP || Math.abs(x - playheadX) <= 7) {
       this.drag = { kind: 'scrub' }
       if (this.player.isPlaying) this.player.pause()
@@ -464,8 +550,18 @@ export class TimelineView {
         this.guide.style.transform = `translateX(${Math.round(this.xAt(this.snap(this.timeAt(x))))}px)`
         this.canvas.style.cursor = 'crosshair'
       } else {
-        this.canvas.style.cursor = y < TRACK_TOP || Math.abs(x - playheadX) <= 7 ? 'ew-resize' : 'pointer'
+        const edge = this.edgeAt(x, y)
+        if (edge && !(Math.abs(x - playheadX) < Math.abs(x - this.xAt(edge.t)))) this.canvas.style.cursor = 'col-resize'
+        else this.canvas.style.cursor = y < TRACK_TOP || Math.abs(x - playheadX) <= 7 ? 'ew-resize' : 'pointer'
       }
+      return
+    }
+    if (this.drag.kind === 'trim') {
+      const d = this.drag
+      d.t = Math.min(d.max, Math.max(d.min, this.snap(this.timeAt(x))))
+      // The preview shows the new first frame, or the last one kept.
+      this.player.seek(d.edge === 'start' ? d.t : Math.max(d.from, d.t - 0.02))
+      this.requestDraw()
       return
     }
     // The playhead only snaps with Shift held, like in editing software; a selection edge always does.
@@ -487,6 +583,11 @@ export class TimelineView {
   private onPointerUp = (e: PointerEvent) => {
     const drag = this.drag
     this.drag = null
+    if (drag?.kind === 'trim') {
+      if (e.type === 'pointerup') this.applyTrim(drag)
+      this.requestDraw()
+      return
+    }
     if (!drag || drag.kind !== 'pending') return
     // A click: move the playhead there and select the clip under it.
     const t = this.timeAt(this.local(e).x)
