@@ -241,15 +241,25 @@ function Screens() {
     const leave = (e: DragEvent) => {
       if (e.relatedTarget === null) document.body.classList.remove('is-dragging')
     }
+    const take = (files: File[]) => {
+      const file = files.find(isVideoFile)
+      if (file) open(file, advancedOn.current ? files.filter((f) => f !== file) : undefined)
+      else if (files.length) setPhase({ kind: 'empty', error: 'That file is not a video. Drop an MP4, MOV or WebM file.' })
+    }
     const drop = (e: DragEvent) => {
       // The advanced editor takes the files itself, into its assets.
       if ((advancedOn.current && current.current.kind === 'editing') || current.current.kind === 'project') return
       e.preventDefault()
       document.body.classList.remove('is-dragging')
-      const files = [...(e.dataTransfer?.files ?? [])]
-      const file = files.find(isVideoFile)
-      if (file) open(file, advancedOn.current ? files.filter((f) => f !== file) : undefined)
-      else if (e.dataTransfer?.files.length) setPhase({ kind: 'empty', error: 'That file is not a video. Drop an MP4, MOV or WebM file.' })
+      take([...(e.dataTransfer?.files ?? [])])
+    }
+    // A video dropped before the app had started (public/drop-guard.js): it opens now.
+    const early = window.sniprDrop
+    if (early) {
+      early.ready = true
+      const files = early.files
+      early.files = null
+      if (files?.length && current.current.kind === 'empty') take(files)
     }
     window.addEventListener('dragover', over)
     window.addEventListener('dragleave', leave)

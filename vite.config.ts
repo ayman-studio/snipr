@@ -67,6 +67,9 @@ function legalDetails(mode: string): Plugin {
 export default defineConfig(({ isSsrBuild, mode }) => ({
   plugins: [react(), ortWasmFromCdn(), legalDetails(mode)],
   worker: { format: 'es', plugins: () => [ortWasmFromCdn()] },
+  // Mediabunny is only reached from the editors and the media workers, which load after the first page. Left
+  // to be found then, the dev server would bundle it on the first dropped video and reload the page, losing it.
+  optimizeDeps: { include: ['mediabunny'] },
   // Shown in the info bar under the import box.
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
