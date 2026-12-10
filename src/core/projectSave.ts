@@ -118,7 +118,10 @@ export async function loadProject(): Promise<LoadedProject | null> {
         }
       }),
     )
-    return { name: saved.name, playhead: saved.playhead, project: saved.project, sources }
+    // A clip speed, from when speed was part of the edit: the clip plays at 1x now, at the same place and
+    // length on the timeline, so nothing after it moves or overlaps.
+    const clips = saved.project.clips.map(({ speed, ...c }) => (speed && speed !== 1 ? { ...c, out: c.in + (c.out - c.in) / speed } : c))
+    return { name: saved.name, playhead: saved.playhead, project: { ...saved.project, clips }, sources }
   } catch {
     return null
   }

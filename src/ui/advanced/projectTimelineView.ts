@@ -738,10 +738,16 @@ export class ProjectTimelineView {
   }
 
   private onWheel = (e: WheelEvent) => {
-    if (e.ctrlKey || e.metaKey) {
-      // Zooms around the playhead, not the pointer: what you are working on stays in place.
+    if (e.altKey) {
+      // Alt + wheel zooms where the pointer is.
       e.preventDefault()
-      this.zoomAroundPlayhead(this.pps * Math.exp(-e.deltaY * 0.0025))
+      const x = e.clientX - this.scroller.getBoundingClientRect().left
+      this.zoomTo(this.pps * Math.exp(-e.deltaY * 0.0025), x, this.xToTime(x + this.scroller.scrollLeft))
+      return
+    }
+    if (e.ctrlKey || e.metaKey) {
+      // Ctrl/Cmd + wheel (or a pinch) does nothing here: never the page's zoom either.
+      e.preventDefault()
       return
     }
     // A plain wheel scrolls through time (like CapCut); Shift or a trackpad's sideways swipe too.

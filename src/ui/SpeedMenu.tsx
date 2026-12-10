@@ -1,27 +1,28 @@
-// The speed menu, in both editors: plays the selected clips (or the whole video) faster or slower.
-// The sound keeps its pitch, in the preview and in the export.
+// The playback speed, in both editors: watches the whole edit faster or slower, to edit faster. It is not
+// part of the edit: the clips keep their length and the export plays at the real speed.
 
 import { useEffect, useRef, useState } from 'react'
 import { SPEEDS } from '../core/edit'
 import { SpeedIcon } from './icons'
 
 interface Props {
-  /** The speed of what it applies to; null when it mixes several speeds. */
-  value: number | null
+  /** The playback speed chosen in the menu. */
+  value: number
   onChange: (speed: number) => void
   disabled?: boolean
-  /** What the speed applies to, for the tag. */
-  tip: string
+  /** The tag. */
+  tip?: string
   /** The button's look, from the editor it sits in. */
   className?: string
-  /** Playback sped up for viewing only (held preview or the X key): shown on the button while it lasts. */
-  playback?: number
+  /** Doubled for a moment (held preview, X, L): shown on the button while it lasts. */
+  boost?: number
 }
 
 const speedLabel = (s: number) => `${s}x`
 
-export function SpeedMenu({ value, onChange, disabled, tip, className = 'btn', playback = 1 }: Props) {
-  const fast = playback > 1
+export function SpeedMenu({ value, onChange, disabled, tip = 'playback speed, to watch faster: the export keeps the real speed', className = 'btn', boost = 1 }: Props) {
+  const fast = boost > 1
+  const playback = value * boost
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
 
@@ -50,9 +51,9 @@ export function SpeedMenu({ value, onChange, disabled, tip, className = 'btn', p
         disabled={disabled}
         aria-expanded={open}
         aria-haspopup="menu"
-        data-tip={fast ? `playing at ${playback}x, pause to go back to 1x` : tip}
+        data-tip={fast ? `playing at ${playback}x, pause to go back to ${value}x` : tip}
       >
-        <SpeedIcon /> {fast ? speedLabel(playback) : value === null ? 'Mixed' : speedLabel(value)}
+        <SpeedIcon /> {speedLabel(playback)}
       </button>
       {open && (
         <div className="view-zoom-menu speed-menu" role="menu">

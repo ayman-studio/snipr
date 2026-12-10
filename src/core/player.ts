@@ -31,7 +31,9 @@ export class Player {
   private listeners = new Set<Listener>()
   private _time = 0
   private _muted = false
-  /** Forward playback speed (1, 2 or 4). */
+  /** Playback speed chosen in the speed menu: for watching only, never part of the edit. */
+  private base = 1
+  /** Forward playback speed on top of it, for a moment (1, 2 or 4): J/L, X, the held preview. */
   private rate = 1
   /** Speed of the backwards shuttle (1, 2 or 4), or 0 when not shuttling backwards. */
   private reverse = 0
@@ -79,6 +81,18 @@ export class Player {
   get shuttleRate(): number {
     if (this.reverse) return -this.reverse
     return this.playing ? this.rate : 0
+  }
+
+  /** The playback speed of the speed menu. */
+  get speed(): number {
+    return this.base
+  }
+
+  /** Watches the whole edit faster or slower; the clips and the export don't change. */
+  setSpeed(speed: number): void {
+    this.base = speed
+    this.setRate(this.rate)
+    this.emit()
   }
 
   get muted(): boolean {
@@ -258,16 +272,16 @@ export class Player {
     if (this.standbyIndex >= 0) this.standby.playbackRate = this.speedOf(this.standbyIndex)
   }
 
-  /** The element's playback rate for clip `i`: the clip's own speed times the J/L shuttle. */
+  /** The element's playback rate for clip `i`: the clip's own speed, the playback speed and the J/L shuttle. */
   private speedOf(i: number): number {
     const c = this.clips[i]
-    return Math.min(16, this.rate * (c ? rateOf(c) : 1))
+    return Math.min(16, this.rate * this.base * (c ? rateOf(c) : 1))
   }
 
   private reverseLoop = () => {
     if (!this.reverse) return
     const now = performance.now()
-    const t = this._time - ((now - this.reverseLast) / 1000) * this.reverse
+    const t = this._time - ((now - this.reverseLast) / 1000) * this.reverse * this.base
     this.reverseLast = now
     if (t <= 0) {
       this.reverse = 0

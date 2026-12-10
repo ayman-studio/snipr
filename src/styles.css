@@ -61,6 +61,18 @@ body,
 
 body {
   overflow: hidden;
+  /* No text can be selected in the app: a drag that slips off a handle would select text and stick. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+select,
+[contenteditable='true'],
+[contenteditable=''] {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 button {

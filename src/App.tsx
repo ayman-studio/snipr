@@ -219,16 +219,27 @@ function Screens() {
     return subscribeBridge(take)
   }, [open])
 
-  // In the editors, Ctrl + wheel (and a trackpad pinch) zooms the timeline or the preview, never the
-  // whole page. The browser's own zoom stays on Ctrl + and Ctrl −.
+  // In the editors, Ctrl + wheel (and a trackpad pinch) never zooms the whole page: Alt + wheel zooms the
+  // timeline or the preview. The browser's own zoom stays on Ctrl + and Ctrl −.
   const editing = phase.kind === 'editing' || phase.kind === 'project'
   useEffect(() => {
     if (!editing) return
+    // Alt + wheel zooms the timeline or the preview: releasing Alt afterwards must not open the browser's menu.
+    let altWheel = false
     const wheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) e.preventDefault()
+      if (e.altKey) altWheel = true
+    }
+    const keyup = (e: KeyboardEvent) => {
+      if (e.key === 'Alt' && altWheel) e.preventDefault()
+      if (e.key === 'Alt') altWheel = false
     }
     window.addEventListener('wheel', wheel, { passive: false })
-    return () => window.removeEventListener('wheel', wheel)
+    window.addEventListener('keyup', keyup)
+    return () => {
+      window.removeEventListener('wheel', wheel)
+      window.removeEventListener('keyup', keyup)
+    }
   }, [editing])
 
   // A video can be dropped anywhere on the page, at any time.

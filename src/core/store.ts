@@ -42,9 +42,10 @@ export class EditorStore {
       const saved = JSON.parse(raw) as { clips: [number, number, number?][] }
       const clips = saved.clips
         .filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e <= this.sourceDuration + 0.01 && e > s)
-        .map(([s, e, v]) => makeClip(s, Math.min(e, this.sourceDuration), typeof v === 'number' && v >= 0.1 && v <= 16 ? v : 1))
+        // A third number was a clip speed, from when speed was part of the edit: it plays at 1x now.
+        .map(([s, e]) => makeClip(s, Math.min(e, this.sourceDuration)))
       if (clips.length === 0) return false
-      const untouched = clips.length === 1 && clips[0].start === 0 && Math.abs(clips[0].end - this.sourceDuration) < 0.01 && !clips[0].speed
+      const untouched = clips.length === 1 && clips[0].start === 0 && Math.abs(clips[0].end - this.sourceDuration) < 0.01
       if (untouched) return false
       this.set({ clips, selection: null })
       return true

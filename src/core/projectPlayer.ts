@@ -37,6 +37,9 @@ export class ProjectPlayer {
   private sources = new Map<number, Source>()
   private _time = 0
   private playing = false
+  /** Playback speed chosen in the speed menu: for watching only, never part of the edit. */
+  private base = 1
+  /** On top of it, for a moment (1, 2 or 4): J/L, X, the held preview. */
   private rate = 1
   private reverse = 0
   /** While the preview is held down at double speed: whether it was playing before. Null when not held. */
@@ -75,6 +78,22 @@ export class ProjectPlayer {
   get shuttleRate(): number {
     if (this.reverse) return -this.reverse
     return this.playing ? this.rate : 0
+  }
+
+  /** The playback speed of the speed menu. */
+  get speed(): number {
+    return this.base
+  }
+
+  /** Watches the whole edit faster or slower; the clips and the export don't change. */
+  setSpeed(speed: number): void {
+    if (this.playing) {
+      this.clockTime = this._time
+      this.clockNow = performance.now()
+    }
+    this.base = speed
+    if (this.playing) this.update(this._time, true)
+    this.emit()
   }
 
   get muted(): boolean {
@@ -251,7 +270,7 @@ export class ProjectPlayer {
       this.clockTime = this._time
       this.clockNow = now
     }
-    const t = this.clockTime + ((now - this.clockNow) / 1000) * this.rate
+    const t = this.clockTime + ((now - this.clockNow) / 1000) * this.rate * this.base
     if (t >= this.duration) {
       this._time = this.duration
       this.playing = false
@@ -267,7 +286,7 @@ export class ProjectPlayer {
 
   private reverseLoop = (now: number) => {
     if (!this.reverse) return
-    const t = this._time - ((now - this.clockNow) / 1000) * this.reverse
+    const t = this._time - ((now - this.clockNow) / 1000) * this.reverse * this.base
     this.clockNow = now
     if (t <= 0) {
       this.reverse = 0
@@ -336,7 +355,7 @@ export class ProjectPlayer {
       const desired = w.active ? sourceAt(w.clip, t) : w.clip.in
       if (w.role === 'a') el.volume = this._muted ? 0 : Math.min(1, Math.max(0, w.clip.volume))
       if (w.active && playing) {
-        el.playbackRate = Math.min(16, this.rate * speedOf(w.clip))
+        el.playbackRate = Math.min(16, this.rate * this.base * speedOf(w.clip))
         if (el.paused) {
           if (Math.abs(el.currentTime - desired) > 0.04) el.currentTime = desired
           el.play().catch(() => {})

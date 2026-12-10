@@ -20,7 +20,6 @@ import {
   rippleRemove,
   reserveIds,
   rippleTrimTo,
-  setSpeed,
   setTransform,
   setVolume,
   splitAt,
@@ -37,6 +36,7 @@ import { adoptSource, disposeSource, kindOfFile, missingSource, openSource, shap
 import { type LoadedProject, ProjectSaver, type SaveStatus } from '../../core/projectSave'
 import { ExportControl } from '../ExportControl'
 import { useHoldToDouble } from '../holdToDouble'
+import { SpeedMenu } from '../SpeedMenu'
 import { timecodeFrames } from '../format'
 import {
   DuplicateIcon,
@@ -161,6 +161,10 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
   const shuttle = useSyncExternalStore(
     (l) => player.subscribe(l),
     () => player.shuttleRate,
+  )
+  const speed = useSyncExternalStore(
+    (l) => player.subscribe(l),
+    () => player.speed,
   )
   // Re-renders the key hints when a shortcut is changed.
   useSyncExternalStore(keymap.subscribe, keymap.snapshot)
@@ -355,7 +359,7 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
     return () => ro.disconnect()
   }, [view, seq.width])
 
-  // A zoom from the menu shows the middle of the picture; Ctrl + wheel keeps the point under the pointer.
+  // A zoom from the menu shows the middle of the picture; Alt + wheel keeps the point under the pointer.
   useLayoutEffect(() => {
     const el = stage.current
     const fr = frameEl.current
@@ -372,12 +376,12 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
     el.scrollTop += r.top + a.fy * r.height - a.y
   }, [view])
 
-  // Ctrl + wheel (or a pinch) over the preview zooms it, from "Fit" up to 800%.
+  // Alt + wheel over the preview zooms it around the pointer, from "Fit" up to 800%.
   useEffect(() => {
     const el = stage.current
     if (!el) return
     const wheel = (e: WheelEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return
+      if (!e.altKey) return
       e.preventDefault()
       const fr = frameEl.current
       if (!fr) return
@@ -739,9 +743,10 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
               <button type="button" className="btn btn-icon btn-quiet" onClick={() => player.step(frame)} data-tip={withKey('one frame forward', 'frameForward')} aria-label="One frame forward">
                 <StepIcon flip />
               </button>
-              {shuttle !== 0 && shuttle !== 1 && <span className="shuttle">{shuttle < 0 ? `−${-shuttle}×` : `${shuttle}×`}</span>}
+              {shuttle !== 0 && shuttle !== 1 && <span className="shuttle">{shuttle < 0 ? `−${-shuttle * speed}×` : `${shuttle * speed}×`}</span>}
             </div>
             <div className="ed-transport-end">
+              <SpeedMenu value={speed} boost={shuttle > 1 ? shuttle : 1} onChange={(v) => player.setSpeed(v)} className="btn btn-quiet" />
               <ViewZoomMenu value={view} fitScale={fitScale} onChange={setView} />
               <button
                 type="button"
@@ -765,7 +770,6 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
           onVolume={onVolume}
           onTransform={onTransform}
           onUnlink={(ids) => store.commit(unlink(store.project, ids))}
-          onSpeed={(ids, speed) => store.commit(setSpeed(store.project, ids, speed))}
           onDelete={() => remove()}
         />
       </div>

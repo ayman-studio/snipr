@@ -77,8 +77,8 @@ export const ACTIONS: Action[] = [
   { id: 'redo', label: 'redo', group: 'editing', keys: ['mod+shift+z', 'mod+y'] },
   { id: 'marker', label: 'add a marker', group: 'timeline', keys: ['m'] },
   { id: 'snapping', label: 'snapping on / off', group: 'timeline', keys: ['s'] },
-  { id: 'zoomIn', label: 'zoom in', group: 'timeline', keys: ['+', '='] },
-  { id: 'zoomOut', label: 'zoom out', group: 'timeline', keys: ['-'] },
+  { id: 'zoomIn', label: 'zoom in', group: 'timeline', keys: ['2', 'é', '+', '='] },
+  { id: 'zoomOut', label: 'zoom out', group: 'timeline', keys: ['1', '&', '-'] },
   { id: 'zoomFit', label: 'show everything', group: 'timeline', keys: ['\\'] },
   { id: 'help', label: 'this list', group: 'timeline', keys: ['?'] },
 ]

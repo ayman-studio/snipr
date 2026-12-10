@@ -137,8 +137,11 @@ export class TimelineView {
 
   /** Zooms with the playhead in the middle of the view (as far as the ends of the edit allow). */
   zoomBy(factor: number): void {
-    const t = Math.min(this.player.time, this.duration)
-    const aroundX = this.width / 2
+    this.zoomAround(factor, this.width / 2, Math.min(this.player.time, this.duration))
+  }
+
+  /** Zooms keeping time `t` under the x position `aroundX` of the canvas. */
+  private zoomAround(factor: number, aroundX: number, t: number): void {
     const max = Math.max(1, (MAX_PX_PER_SEC * this.duration) / Math.max(1, this.width - 2 * PAD))
     this.zoom = Math.min(max, Math.max(1, this.zoom * factor))
     this.scroll = t - (aroundX - PAD) / this.pps
@@ -601,10 +604,16 @@ export class TimelineView {
   }
 
   private onWheel = (e: WheelEvent) => {
-    if (e.ctrlKey || e.metaKey) {
-      // Pinch on a trackpad, or Ctrl/Cmd + wheel.
+    if (e.altKey) {
+      // Alt + wheel zooms where the pointer is.
       e.preventDefault()
-      this.zoomBy(Math.exp(-e.deltaY * 0.01))
+      const x = this.local(e).x
+      this.zoomAround(Math.exp(-e.deltaY * 0.0025), x, this.timeAt(x))
+      return
+    }
+    if (e.ctrlKey || e.metaKey) {
+      // Ctrl/Cmd + wheel (or a pinch) does nothing here: never the page's zoom either.
+      e.preventDefault()
       return
     }
     if (this.zoom <= 1) return

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { canUsePro, openAccount, proComingSoon } from '../core/account'
-import { type Clip, clipLength, clipOffset, keepRange, locate, makeClip, rateOf, removeClip, removeRange, setSpeed, splitAt, totalLength } from '../core/edit'
+import { type Clip, clipLength, clipOffset, keepRange, makeClip, removeClip, removeRange, splitAt, totalLength } from '../core/edit'
 import type { MediaData } from '../core/media'
 import { Player } from '../core/player'
-import { EditorStore, fileKey, type Selection } from '../core/store'
+import { EditorStore, fileKey } from '../core/store'
 import './advanced/advanced.css'
 import { ExportControl } from './ExportControl'
 import { timecode } from './format'
@@ -50,6 +50,10 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
   const rate = useSyncExternalStore(
     (l) => player.subscribe(l),
     () => player.shuttleRate,
+  )
+  const speed = useSyncExternalStore(
+    (l) => player.subscribe(l),
+    () => player.speed,
   )
   const [toast, setToast] = useState<Toast | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
@@ -186,46 +190,6 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
     }
   }, [store, player])
 
-  // Speed of the selected clip or passage, or of the whole video when nothing is selected.
-  const changeSpeed = useCallback(
-    (speed: number) => {
-      const { clips, selection } = store.getState()
-      let a = 0
-      let b = totalLength(clips)
-      if (selection?.kind === 'range') {
-        a = Math.min(selection.a, selection.b)
-        b = Math.max(selection.a, selection.b)
-      } else if (selection?.kind === 'clip') {
-        const i = clips.findIndex((c) => c.id === selection.id)
-        if (i < 0) return
-        a = clipOffset(clips, i)
-        b = a + clipLength(clips[i])
-      }
-      const here = locate(clips, player.time)
-      const res = setSpeed(clips, a, b, speed)
-      if (res.clips === clips) return
-      // The selection follows what changed, now longer or shorter.
-      let sel: Selection = null
-      const first = res.clips.findIndex((c) => c.id === res.changed[0])
-      const last = res.clips.findIndex((c) => c.id === res.changed[res.changed.length - 1])
-      if (selection?.kind === 'clip' && res.changed.length === 1) sel = { kind: 'clip', id: res.changed[0] }
-      else if (selection?.kind === 'range' && first >= 0) sel = { kind: 'range', a: clipOffset(res.clips, first), b: clipOffset(res.clips, last) + clipLength(res.clips[last]) }
-      store.commit(res.clips, sel)
-      // The playhead stays on the same frame of the video.
-      if (here) {
-        let offset = 0
-        for (const c of res.clips) {
-          if (here.sourceTime >= c.start && here.sourceTime < c.end) {
-            player.seek(offset + (here.sourceTime - c.start) / rateOf(c))
-            break
-          }
-          offset += clipLength(c)
-        }
-      }
-    },
-    [store, player],
-  )
-
   // Pro: cuts every pause longer than half a second, from the waveform, on the device. One undo brings them back.
   const removeSilences = useCallback(() => {
     if (proComingSoon) return
@@ -335,6 +299,10 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
         case '-':
           timeline.current?.zoomBy(1 / 1.5)
           break
+        default:
+          // The keys 1 and 2 of the top row, whatever the layout (1 & / 2 é on AZERTY).
+          if (e.code === 'Digit1') timeline.current?.zoomBy(1 / 1.5)
+          else if (e.code === 'Digit2') timeline.current?.zoomBy(1.5)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -343,7 +311,6 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
 
   const { width = 16, height = 9 } = media.info.video ?? {}
   const hasSelection = state.selection !== null
-  const speedNow = currentSpeed(state.clips, state.selection)
   const edited = state.clips.length !== 1 || state.clips[0].start > 0 || state.clips[0].end < media.info.duration
 
   return (
@@ -391,7 +358,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
             {previewError && <p className="preview-error">{previewError}</p>}
             {rate > 1 && (
               <span className="preview-rate" aria-live="polite">
-                {rate}× <FastIcon />
+                {rate * speed}× <FastIcon />
               </span>
             )}
           </div>
@@ -445,22 +412,16 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
           >
             <CaptionsIcon /> Subtitles
           </button>
-          <SpeedMenu
-            value={speedNow}
-            playback={rate}
-            onChange={changeSpeed}
-            disabled={exporting}
-            tip={state.selection ? 'speed of the selection' : 'speed of the whole video (select a clip or a passage to change only that part)'}
-          />
+          <SpeedMenu value={speed} boost={rate > 1 ? rate : 1} onChange={(v) => player.setSpeed(v)} />
           <button type="button" className="btn btn-danger" onClick={remove} disabled={!hasSelection} data-tip="delete the selection (⌫)">
             <TrashIcon /> Delete
           </button>
         </div>
         <div className="zoom" role="group" aria-label="Zoom">
-          <button type="button" className="btn btn-icon" onClick={() => timeline.current?.zoomBy(1 / 1.5)} aria-label="Zoom out (−)">
+          <button type="button" className="btn btn-icon" onClick={() => timeline.current?.zoomBy(1 / 1.5)} aria-label="Zoom out" data-tip="zoom out, alt + wheel to zoom where you point (1)">
             −
           </button>
-          <button type="button" className="btn btn-icon" onClick={() => timeline.current?.zoomBy(1.5)} aria-label="Zoom in (+)">
+          <button type="button" className="btn btn-icon" onClick={() => timeline.current?.zoomBy(1.5)} aria-label="Zoom in" data-tip="zoom in, alt + wheel to zoom where you point (2)">
             +
           </button>
         </div>
@@ -497,26 +458,4 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
       )}
     </div>
   )
-}
-
-/** The speed the menu shows: of the selected clip, of the clips under the selected passage, or of all. Null when mixed. */
-function currentSpeed(clips: readonly Clip[], selection: Selection): number | null {
-  let a = -Infinity
-  let b = Infinity
-  if (selection?.kind === 'clip') {
-    const c = clips.find((x) => x.id === selection.id)
-    return c ? rateOf(c) : null
-  }
-  if (selection?.kind === 'range') {
-    a = Math.min(selection.a, selection.b)
-    b = Math.max(selection.a, selection.b)
-  }
-  const seen = new Set<number>()
-  let offset = 0
-  for (const c of clips) {
-    const len = clipLength(c)
-    if (offset + len > a + 1e-6 && offset < b - 1e-6) seen.add(rateOf(c))
-    offset += len
-  }
-  return seen.size === 1 ? [...seen][0] : seen.size === 0 ? 1 : null
 }
