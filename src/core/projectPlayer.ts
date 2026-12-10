@@ -39,6 +39,8 @@ export class ProjectPlayer {
   private playing = false
   private rate = 1
   private reverse = 0
+  /** While the preview is held down at double speed: whether it was playing before. Null when not held. */
+  private heldFrom: boolean | null = null
   private raf = 0
   private clockTime = 0
   private clockNow = 0
@@ -136,6 +138,49 @@ export class ProjectPlayer {
   toggle(): void {
     if (this.isPlaying) this.pause()
     else this.play()
+  }
+
+  /** Double speed while the preview is held down; on release, back to 1x or to the pause it was in. */
+  hold(on: boolean): void {
+    if (on) {
+      if (this.heldFrom !== null || this.duration <= 0) return
+      this.heldFrom = this.playing
+      this.setRate(2)
+      if (this.playing) this.emit()
+      else this.play()
+      return
+    }
+    if (this.heldFrom === null) return
+    const was = this.heldFrom
+    this.heldFrom = null
+    if (!this.playing) return
+    if (was) {
+      this.setRate(1)
+      this.emit()
+    } else this.pause()
+  }
+
+  /** The 2x shortcut: plays twice as fast until it is pressed again or playback pauses. */
+  toggleDouble(): void {
+    if (this.duration <= 0) return
+    if (this.playing && this.rate === 2) {
+      this.setRate(1)
+      this.emit()
+      return
+    }
+    this.setRate(2)
+    if (this.playing) this.emit()
+    else this.play()
+  }
+
+  /** Changes the speed, the clock picking up from where it is now. */
+  private setRate(rate: number): void {
+    if (this.playing) {
+      this.clockTime = this._time
+      this.clockNow = performance.now()
+    }
+    this.rate = rate
+    if (this.playing) this.update(this._time, true)
   }
 
   seek(t: number): void {

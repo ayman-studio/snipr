@@ -36,6 +36,8 @@ export class Player {
   /** Speed of the backwards shuttle (1, 2 or 4), or 0 when not shuttling backwards. */
   private reverse = 0
   private reverseLast = 0
+  /** While the preview is held down at double speed: whether it was playing before. Null when not held. */
+  private heldFrom: boolean | null = null
   onError: ((message: string) => void) | null = null
 
   constructor(url: string) {
@@ -179,6 +181,43 @@ export class Player {
     else this.play()
   }
 
+  /**
+   * Double speed while the preview is held down, like on video sites: it plays at 2x (starting if it was
+   * paused), and on release goes back to how it was: playing at 1x, or paused.
+   */
+  hold(on: boolean): void {
+    if (on) {
+      if (this.heldFrom !== null || this.clips.length === 0) return
+      this.heldFrom = this.playing
+      this.setRate(2)
+      if (this.playing) this.emit()
+      else this.play()
+      return
+    }
+    if (this.heldFrom === null) return
+    const was = this.heldFrom
+    this.heldFrom = null
+    // Paused or at the end in the meantime: the speed is already back to 1x.
+    if (!this.playing) return
+    if (was) {
+      this.setRate(1)
+      this.emit()
+    } else this.pause()
+  }
+
+  /** The 2x shortcut: plays twice as fast until it is pressed again or playback pauses. */
+  toggleDouble(): void {
+    if (this.clips.length === 0) return
+    if (this.playing && this.rate === 2) {
+      this.setRate(1)
+      this.emit()
+      return
+    }
+    this.setRate(2)
+    if (this.playing) this.emit()
+    else this.play()
+  }
+
   /** Moves to timeline time `t`. Rapid calls (scrubbing) are coalesced so seeks never pile up. */
   seek(t: number): void {
     const loc = locate(this.clips, Math.max(0, t))
@@ -297,6 +336,7 @@ export class Player {
         // End of the edit.
         this.playing = false
         v.pause()
+        this.setRate(1)
         this._time = this.duration
         this.emit()
         return

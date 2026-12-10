@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { canUsePro, openAccount, proComingSoon } from '../core/account'
-import { type Clip, clipLength, clipOffset, locate, makeClip, rateOf, removeClip, removeRange, setSpeed, splitAt, totalLength } from '../core/edit'
+import { type Clip, clipLength, clipOffset, keepRange, locate, makeClip, rateOf, removeClip, removeRange, setSpeed, splitAt, totalLength } from '../core/edit'
 import type { MediaData } from '../core/media'
 import { Player } from '../core/player'
 import { EditorStore, fileKey, type Selection } from '../core/store'
@@ -8,11 +8,12 @@ import './advanced/advanced.css'
 import { ExportControl } from './ExportControl'
 import { timecode } from './format'
 import { findSilences, removedLength, removeSourceRanges } from '../core/silence'
-import { CaptionsIcon, PauseIcon, PlayIcon, ScissorsIcon, SilenceIcon, TrashIcon, UndoIcon } from './icons'
+import { CaptionsIcon, FastIcon, PauseIcon, PlayIcon, ScissorsIcon, SilenceIcon, TrashIcon, UndoIcon } from './icons'
 import { ModeSwitch } from './ModeSwitch'
 import { SpeedMenu } from './SpeedMenu'
 import { Timeline, type TimelineHandle } from './Timeline'
 import { HomeLink } from './HomeLink'
+import { useHoldToDouble } from './holdToDouble'
 import { type Captions, loadCaptions, placeCaptions, saveCaptions } from '../core/captions'
 import { captionFonts } from './subtitles/fonts'
 import { SubtitleLayer, SubtitlesPanel } from './subtitles/Subtitles'
@@ -46,6 +47,10 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
     (l) => player.subscribe(l),
     () => player.isPlaying,
   )
+  const rate = useSyncExternalStore(
+    (l) => player.subscribe(l),
+    () => player.shuttleRate,
+  )
   const [toast, setToast] = useState<Toast | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
@@ -66,6 +71,34 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
   )
   const placed = useMemo(() => (captions ? placeCaptions(captions.captions, state.clips) : []), [captions, state.clips])
   const burned = captions?.on && placed.length && canUsePro() ? { placed, style: captions.style, fonts: captionFonts() } : null
+
+  // The selected clip or passage, for "export the selection only".
+  const part = useMemo(() => {
+    const { clips, selection } = state
+    if (!selection) return null
+    let a: number
+    let b: number
+    if (selection.kind === 'range') {
+      a = Math.min(selection.a, selection.b)
+      b = Math.max(selection.a, selection.b)
+    } else {
+      const i = clips.findIndex((c) => c.id === selection.id)
+      if (i < 0) return null
+      a = clipOffset(clips, i)
+      b = a + clipLength(clips[i])
+    }
+    const kept = keepRange(clips, a, b)
+    if (!kept.length) return null
+    const partPlaced = captions?.on && canUsePro() ? placeCaptions(captions.captions, kept) : []
+    return {
+      clips: kept,
+      length: totalLength(kept),
+      captions: partPlaced.length && captions ? { placed: partPlaced, style: captions.style, fonts: captionFonts() } : null,
+    }
+  }, [state, captions])
+
+  // Hold the right half of the preview: 2x while held.
+  useHoldToDouble(previewHost, player)
 
   // Mount the player, keep it in sync with the edit, restore earlier cuts on this same file.
   useEffect(() => {
@@ -265,6 +298,12 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
           e.preventDefault()
           split()
           break
+        case 'x':
+        case 'X':
+          // 2x until pressed again; pausing brings it back to 1x.
+          e.preventDefault()
+          player.toggleDouble()
+          break
         case 'Backspace':
         case 'Delete':
           e.preventDefault()
@@ -338,6 +377,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
             clips={state.clips}
             media={media}
             captions={burned}
+            part={part}
             onBusyChange={setExporting}
             onMessage={(text) => setToast({ text })}
           />
@@ -349,6 +389,11 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
           <div className="preview" ref={previewHost} style={{ aspectRatio: `${width} / ${height}`, width: `min(100cqw, calc(100cqh * ${width / height}))` }} onClick={() => player.toggle()}>
             {captions?.on && canUsePro() && <SubtitleLayer player={player} placed={placed} style={captions.style} />}
             {previewError && <p className="preview-error">{previewError}</p>}
+            {rate > 1 && (
+              <span className="preview-rate" aria-live="polite">
+                {rate}× <FastIcon />
+              </span>
+            )}
           </div>
         </div>
         {subsOpen && (
@@ -424,7 +469,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
 
       <p className="hint">
         {hasSelection
-          ? 'Press Delete to remove it. Esc to cancel.'
+          ? 'Press Delete to remove it, or export only this part from the export menu. Esc to cancel.'
           : edited
             ? 'Drag across another passage to remove it, or export when you’re done.'
             : 'Drag across a passage on the timeline, then press Delete. Or press S to split at the playhead.'}

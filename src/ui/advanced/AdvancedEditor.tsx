@@ -4,7 +4,7 @@
 // It has its own project model (core/project.ts) and its own player; the simple editor is untouched.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { type Clip, clipLength, makeClip, rateOf } from '../../core/edit'
+import { type Clip, clipLength, keepRange, makeClip, rateOf, totalLength } from '../../core/edit'
 import type { MediaData } from '../../core/media'
 import {
   addMarker,
@@ -36,6 +36,7 @@ import { ProjectStore } from '../../core/projectStore'
 import { adoptSource, disposeSource, kindOfFile, missingSource, openSource, shapeOf, type Source } from '../../core/sources'
 import { type LoadedProject, ProjectSaver, type SaveStatus } from '../../core/projectSave'
 import { ExportControl } from '../ExportControl'
+import { useHoldToDouble } from '../holdToDouble'
 import { timecodeFrames } from '../format'
 import {
   DuplicateIcon,
@@ -582,6 +583,19 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
     onSimple({ file: simpleCuts.src.file, url: simpleCuts.src.url, media: simpleCuts.src.media, clips: simpleCuts.clips })
   }
 
+  // Hold the right half of the preview: 2x while held.
+  useHoldToDouble(frameEl, player)
+
+  // In to out, when a mark is set: it can be exported alone.
+  const inOut = (() => {
+    const { marks } = state
+    if (marks.in === null && marks.out === null) return null
+    const a = marks.in ?? 0
+    const b = Math.min(marks.out ?? projectDuration(state.project), projectDuration(state.project))
+    return b - a > 0.05 ? { a, b } : null
+  })()
+  const simplePart = simpleCuts && inOut ? keepRange(simpleCuts.clips, inOut.a, inOut.b) : null
+
   // ---- keyboard -----------------------------------------------------------------------------------
 
   useEffect(() => {
@@ -590,6 +604,7 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
       shuttleBack: () => player.shuttle(-1),
       stop: () => player.pause(),
       shuttleForward: () => player.shuttle(1),
+      double: () => player.toggleDouble(),
       frameBack: () => player.step(-frame),
       frameForward: () => player.step(frame),
       framesBack: () => player.step(-5 * frame),
@@ -679,9 +694,17 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
             <KeyboardIcon />
           </button>
           {simpleCuts ? (
-            <ExportControl file={simpleCuts.src.file} clips={simpleCuts.clips} media={simpleCuts.src.media} onBusyChange={setExporting} onMessage={say} />
+            <ExportControl
+              file={simpleCuts.src.file}
+              clips={simpleCuts.clips}
+              media={simpleCuts.src.media}
+              part={simplePart?.length ? { clips: simplePart, length: totalLength(simplePart) } : null}
+              partName="in to out"
+              onBusyChange={setExporting}
+              onMessage={say}
+            />
           ) : (
-            <RenderExport project={state.project} sources={state.sources} name={`${name}.mp4`} size={seq} fps={fps} onBusyChange={setExporting} onMessage={say} />
+            <RenderExport project={state.project} sources={state.sources} name={`${name}.mp4`} size={seq} fps={fps} range={inOut} onBusyChange={setExporting} onMessage={say} />
           )}
         </div>
       </header>

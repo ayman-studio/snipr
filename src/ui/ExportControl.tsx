@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { type Clip, hasSpeed, rateOf } from '../core/edit'
+import { type Clip, hasSpeed, rateOf, totalLength } from '../core/edit'
 import type { MediaData } from '../core/media'
 import { countCut } from '../core/stats'
 import { type ExportJob, exportName, startExport, startRender } from '../media/client'
@@ -7,6 +7,7 @@ import { planCopy, type Range } from '../media/plan'
 import type { ExportMode, RenderRequest } from '../media/protocol'
 import { CustomExportFields } from './CustomExportFields'
 import { deliver, exportLabel } from './deliver'
+import { ExportScope } from './ExportScope'
 import { type CustomExport, customFps, customSize, loadCustom, saveCustom } from './exportSettings'
 import { seconds } from './format'
 
@@ -18,6 +19,18 @@ interface Props {
   onMessage: (text: string) => void
   /** Subtitles to burn in: then the video is always rendered again. */
   captions?: RenderRequest['captions'] | null
+  /** The selected part, which can be exported alone; null when nothing is selected. */
+  part?: ExportPart | null
+  /** What the part is called in the menu. */
+  partName?: string
+}
+
+export interface ExportPart {
+  clips: readonly Clip[]
+  /** Its length in the edit, in seconds. */
+  length: number
+  /** Its subtitles, placed from its own start. */
+  captions?: RenderRequest['captions'] | null
 }
 
 const MODE_KEY = 'snipr:export-mode'
@@ -28,7 +41,7 @@ const canEncode = typeof VideoEncoder !== 'undefined'
  * One click exports with the default settings. The arrow next to it holds the choices: the same as the
  * original (fast and lossless, or frame-exact), or a custom resolution, frame rate and quality.
  */
-export function ExportControl({ file, clips, media, onBusyChange, onMessage, captions }: Props) {
+export function ExportControl({ file, clips: allClips, media, onBusyChange, onMessage, captions: allCaptions, part, partName = 'selection' }: Props) {
   const [mode, setMode] = useState<ExportMode>(() => {
     const saved = localStorage.getItem(MODE_KEY)
     return saved === 'exact' && canEncode ? 'exact' : 'copy'
@@ -41,6 +54,12 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage, cap
   const [saving, setSaving] = useState<number | null>(null)
   const job = useRef<ExportJob | null>(null)
   const menu = useRef<HTMLDivElement>(null)
+  /** The whole edit, or only the selected part. Back to the whole edit when nothing is selected. */
+  const [scope, setScope] = useState<'all' | 'part'>('all')
+  if (!part && scope === 'part') setScope('all')
+  const onlyPart = scope === 'part' && part ? part : null
+  const clips = onlyPart ? onlyPart.clips : allClips
+  const captions = onlyPart ? onlyPart.captions : allCaptions
 
   const ranges: Range[] = clips.map((c) => [c.start, c.end])
   const plan = planCopy(ranges, media.keyframes)
@@ -156,7 +175,7 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage, cap
   return (
     <div className="export" ref={menu}>
       <button type="button" className="btn btn-primary export-main" onClick={run} disabled={clips.length === 0}>
-        {exportLabel()}
+        {onlyPart ? `${exportLabel()} ${partName}` : exportLabel()}
       </button>
       <button
         type="button"
@@ -171,6 +190,7 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage, cap
       </button>
       {open && (
         <div className="export-menu" role="dialog" aria-label="Export settings">
+          {part && <ExportScope value={scope} onChange={setScope} all={totalLength(allClips)} part={part.length} partName={partName} />}
           <label className={`export-option ${kind === 'original' ? 'is-checked' : ''}`}>
             <input type="radio" name="kind" checked={kind === 'original'} onChange={() => chooseKind('original')} />
             <span>

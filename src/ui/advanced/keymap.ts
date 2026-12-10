@@ -10,6 +10,7 @@ export type ActionId =
   | 'shuttleBack'
   | 'stop'
   | 'shuttleForward'
+  | 'double'
   | 'frameBack'
   | 'frameForward'
   | 'framesBack'
@@ -51,6 +52,7 @@ export const ACTIONS: Action[] = [
   { id: 'shuttleBack', label: 'play backwards, again to go faster', group: 'playback', keys: ['j'] },
   { id: 'stop', label: 'stop', group: 'playback', keys: ['k'] },
   { id: 'shuttleForward', label: 'play, again to go faster', group: 'playback', keys: ['l'] },
+  { id: 'double', label: 'play at 2x, again for 1x (pausing goes back to 1x)', group: 'playback', keys: ['x'] },
   { id: 'frameBack', label: 'one frame back', group: 'playback', keys: ['arrowleft'] },
   { id: 'frameForward', label: 'one frame forward', group: 'playback', keys: ['arrowright'] },
   { id: 'framesBack', label: 'five frames back', group: 'playback', keys: ['shift+arrowleft'] },

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { audioTracks, clipsOn, type Project, projectDuration, speedOf, videoTracks } from '../../core/project'
+import { audioTracks, clipsOn, type PClip, type Project, projectDuration, speedOf, videoTracks } from '../../core/project'
 import { clipCovers, clipRect, type Source } from '../../core/sources'
 import { countCut } from '../../core/stats'
 import { type ExportJob, exportName, startRender } from '../../media/client'
 import type { RenderRequest } from '../../media/protocol'
 import { CustomExportFields } from '../CustomExportFields'
 import { deliver, exportLabel } from '../deliver'
+import { ExportScope } from '../ExportScope'
 import { type CustomExport, customFps, customSize, loadCustom, saveCustom } from '../exportSettings'
 
 interface Props {
@@ -14,11 +15,28 @@ interface Props {
   name: string
   size: { width: number; height: number }
   fps: number
+  /** In to out, when a mark is set: it can be exported alone. */
+  range?: { a: number; b: number } | null
   onBusyChange: (busy: boolean) => void
   onMessage: (text: string) => void
 }
 
 const canEncode = typeof VideoEncoder !== 'undefined'
+
+/** The edit between `a` and `b` only, starting at 0: clips cut at the edges, the rest left out. */
+function between(p: Project, a: number, b: number): Project {
+  const clips: PClip[] = []
+  for (const c of p.clips) {
+    const r = speedOf(c)
+    const end = c.at + (c.out - c.in) / r
+    if (end <= a || c.at >= b) continue
+    const from = Math.max(c.at, a)
+    const to = Math.min(end, b)
+    if (to - from < 0.01) continue
+    clips.push({ ...c, at: from - a, in: c.in + (from - c.at) * r, out: c.in + (to - c.at) * r })
+  }
+  return { ...p, clips, markers: p.markers.filter((m) => m.at >= a && m.at < b).map((m) => ({ ...m, at: m.at - a })) }
+}
 
 /** Builds what the render worker needs: only what is seen and heard, the top video track first. */
 function renderRequest(p: Project, sources: readonly Source[], size: { width: number; height: number }, fps: number, quality: RenderRequest['quality']): Omit<RenderRequest, 'type'> {
@@ -54,7 +72,7 @@ function renderRequest(p: Project, sources: readonly Source[], size: { width: nu
 const KIND_KEY = 'snipr:render-kind'
 
 /** Export of an edit that mixes files or tracks: everything is rendered again into an MP4. */
-export function RenderExport({ project, sources, name, size, fps, onBusyChange, onMessage }: Props) {
+export function RenderExport({ project: whole, sources, name, size, fps, range, onBusyChange, onMessage }: Props) {
   const [progress, setProgress] = useState<number | null>(null)
   /** Sending the export back to the site it came from ("Edit in Snipr"). */
   const [saving, setSaving] = useState<number | null>(null)
@@ -63,6 +81,10 @@ export function RenderExport({ project, sources, name, size, fps, onBusyChange, 
   const [custom, setCustom] = useState<CustomExport>(loadCustom)
   const job = useRef<ExportJob | null>(null)
   const menu = useRef<HTMLDivElement>(null)
+  /** The whole edit, or only in to out. Back to the whole edit when the marks are cleared. */
+  const [scope, setScope] = useState<'all' | 'part'>('all')
+  if (!range && scope === 'part') setScope('all')
+  const project = scope === 'part' && range ? between(whole, range.a, range.b) : whole
 
   useEffect(() => {
     if (!open) return
@@ -144,7 +166,7 @@ export function RenderExport({ project, sources, name, size, fps, onBusyChange, 
         disabled={!canEncode || project.clips.length === 0}
         data-tip={canEncode ? `mp4 · ${out.width}×${out.height} · ${out.fps} fps · ${out.quality} quality` : 'this browser can’t render video: try Chrome, Edge or Safari'}
       >
-        {exportLabel()}
+        {scope === 'part' && range ? `${exportLabel()} in to out` : exportLabel()}
       </button>
       <button type="button" className="btn btn-primary export-more" aria-label="Export settings" aria-expanded={open} onClick={() => setOpen((o) => !o)} disabled={!canEncode}>
         <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
@@ -153,6 +175,7 @@ export function RenderExport({ project, sources, name, size, fps, onBusyChange, 
       </button>
       {open && (
         <div className="export-menu" role="dialog" aria-label="Export settings">
+          {range && <ExportScope value={scope} onChange={setScope} all={projectDuration(whole)} part={range.b - range.a} partName="in to out" />}
           <label className={`export-option ${kind === 'sequence' ? 'is-checked' : ''}`}>
             <input type="radio" name="render-kind" checked={kind === 'sequence'} onChange={() => pickKind('sequence')} />
             <span>

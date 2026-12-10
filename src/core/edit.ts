@@ -164,3 +164,23 @@ export function setSpeed(clips: readonly Clip[], a: number, b: number, speed: nu
   }
   return changed.length ? { clips: out, changed } : { clips, changed }
 }
+
+/** Keeps only the timeline range [a, b): what "export the selection" exports. */
+export function keepRange(clips: readonly Clip[], a: number, b: number): readonly Clip[] {
+  if (b < a) [a, b] = [b, a]
+  const out: Clip[] = []
+  let offset = 0
+  for (const clip of clips) {
+    const len = clipLength(clip)
+    const clipA = offset
+    const clipB = offset + len
+    offset = clipB
+    if (b <= clipA || a >= clipB) continue
+    const r = rateOf(clip)
+    const start = a > clipA ? clip.start + (a - clipA) * r : clip.start
+    const end = b < clipB ? clip.start + (b - clipA) * r : clip.end
+    if (end - start < MIN_CLIP / 2) continue
+    out.push(start === clip.start && end === clip.end ? clip : makeClip(start, end, r))
+  }
+  return out
+}

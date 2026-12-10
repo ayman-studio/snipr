@@ -927,6 +927,9 @@ button {
   overflow: hidden;
   background: #000;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .player,
@@ -944,6 +947,24 @@ button {
 
 .player video.is-active {
   opacity: 1;
+}
+
+/* Shown while the preview plays faster: held down on its right half, or the 2x key. */
+.preview-rate {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.72);
+  color: var(--text);
+  font: 500 12px var(--mono);
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: menu-in 0.16s ease-out;
 }
 
 .preview-error {
@@ -1272,6 +1293,48 @@ button {
 
 .tip span + kbd {
   margin-left: 4px;
+}
+
+/* Export menu: the whole edit, or only the selected part. */
+.export-scope {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin: 4px 4px 8px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+}
+
+.export-scope button {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.export-scope button:hover {
+  color: var(--text);
+}
+
+.export-scope button.is-on {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.export-scope span {
+  font: 12px var(--mono);
+  color: var(--muted);
 }
 
 /* Export settings: the frame-exact choice under "same as the original", and the custom fields. */

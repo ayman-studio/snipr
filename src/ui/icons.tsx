@@ -58,6 +58,15 @@ export function SpeedIcon() {
   )
 }
 
+/** Two arrows, shown on the preview while it plays at 2x. */
+export function FastIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+      <path d="M3 6.5v11l8-5.5zM12 6.5v11l8-5.5z" />
+    </svg>
+  )
+}
+
 export function TrashIcon() {
   return (
     <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
