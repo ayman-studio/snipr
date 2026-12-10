@@ -90,7 +90,8 @@ function Screens() {
   const [wantsAdvanced, setAdvanced] = useState(readAdvanced)
   // The advanced editor is Pro: closed to everyone until payment opens, then for Pro only.
   const account = useSyncExternalStore(subscribeAccount, accountState, accountState)
-  const advanced = wantsAdvanced && account.phase === 'ready' && Boolean(account.me?.pro)
+  // (Read again on every account change: `account` above re-renders this.)
+  const advanced = wantsAdvanced && canUseAdvanced()
   const stopAnalysis = useRef<(() => void) | null>(null)
   /** Counts the videos opened, so that a slow editor fetch never shows a video that was replaced. */
   const opening = useRef(0)
@@ -283,7 +284,7 @@ function Screens() {
   const proKnown = account.phase === 'off' || account.phase === 'ready'
   if (phase.kind === 'project' && !proKnown) return null
   // Not Pro (any more): the saved project stays in the browser and the home page offers to resume it.
-  const lockedOut = account.phase === 'off' || (account.phase === 'ready' && !account.me?.pro)
+  const lockedOut = !canUseAdvanced()
   if (phase.kind === 'project' && !lockedOut) {
     return (
       <AdvancedEditor
