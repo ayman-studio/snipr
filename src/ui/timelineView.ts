@@ -135,11 +135,10 @@ export class TimelineView {
     this.requestDraw()
   }
 
-  /** Zooms around the playhead: it stays where it is on screen (or comes to the middle if it was out of view). */
+  /** Zooms with the playhead in the middle of the view (as far as the ends of the edit allow). */
   zoomBy(factor: number): void {
     const t = Math.min(this.player.time, this.duration)
-    let aroundX = this.xAt(t)
-    if (aroundX < PAD || aroundX > this.width - PAD) aroundX = this.width / 2
+    const aroundX = this.width / 2
     const max = Math.max(1, (MAX_PX_PER_SEC * this.duration) / Math.max(1, this.width - 2 * PAD))
     this.zoom = Math.min(max, Math.max(1, this.zoom * factor))
     this.scroll = t - (aroundX - PAD) / this.pps

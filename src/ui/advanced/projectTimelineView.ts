@@ -162,11 +162,9 @@ export class ProjectTimelineView {
     this.zoomAroundPlayhead(this.pps * factor)
   }
 
-  /** Keeps the playhead where it is on screen; brings it to the middle when it was out of view. */
+  /** Zooms with the playhead in the middle of the view (as far as the start of the edit allows). */
   private zoomAroundPlayhead(pps: number): void {
-    const w = this.scroller.clientWidth
-    const x = this.timeToX(this.player.time) - this.scroller.scrollLeft
-    this.zoomTo(pps, x >= 0 && x <= w ? x : w / 2, this.player.time)
+    this.zoomTo(pps, this.scroller.clientWidth / 2, this.player.time)
   }
 
   zoomFit(): void {
