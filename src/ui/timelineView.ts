@@ -2,7 +2,7 @@
 // zoom or the size changes. The playhead is a separate DOM element moved with a transform every frame,
 // so playback never triggers a canvas redraw or a React render.
 
-import { type Clip, clipLength, locate, splitAt } from '../core/edit'
+import { type Clip, clipLength, locate, rateOf, splitAt } from '../core/edit'
 import type { MediaData } from '../core/media'
 import type { Player } from '../core/player'
 import type { EditorStore, Selection } from '../core/store'
@@ -347,8 +347,8 @@ export class TimelineView {
       const tileW = Math.max(16, thumbH * aspect)
       const startTile = Math.max(0, Math.floor((0 - left) / tileW))
       for (let x = left + startTile * tileW; x < left + w && x < this.width; x += tileW) {
-        const local = ((x + tileW / 2 - left) / w) * clipLength(clip)
-        const thumb = media.thumbAt(clip.start + Math.min(local, clipLength(clip)))
+        const local = ((x + tileW / 2 - left) / w) * (clip.end - clip.start)
+        const thumb = media.thumbAt(clip.start + Math.min(local, clip.end - clip.start))
         if (thumb) ctx.drawImage(thumb.bitmap, x, TRACK_TOP, tileW, thumbH)
       }
     }
@@ -362,7 +362,7 @@ export class TimelineView {
       ctx.fillStyle = c.wave
       const from = Math.max(Math.floor(left), 0)
       const to = Math.min(Math.ceil(left + w), this.width)
-      const secPerPx = clipLength(clip) / w
+      const secPerPx = (clip.end - clip.start) / w
       for (let x = from; x < to; x++) {
         const s0 = clip.start + (x - left) * secPerPx
         const b0 = Math.max(0, Math.floor(s0 * rate))
@@ -385,6 +385,22 @@ export class TimelineView {
       ctx.fillRect(x, TRACK_TOP, textW, 16)
       ctx.fillStyle = c.text
       ctx.fillText(text, x + 6, TRACK_TOP + 8.5, Math.max(0, textW - 10))
+    }
+
+    // A clip that plays faster or slower says so in its top right corner.
+    const speed = rateOf(clip)
+    if (speed !== 1 && w > 34) {
+      ctx.font = `600 10px ${css('--mono')}`
+      ctx.textBaseline = 'middle'
+      const text = `${speed}x`
+      const tw = ctx.measureText(text).width + 10
+      const bx = Math.min(left + w, this.width) - tw - 4
+      ctx.fillStyle = c.accent
+      ctx.beginPath()
+      ctx.roundRect(bx, TRACK_TOP + 4, tw, 15, 4)
+      ctx.fill()
+      ctx.fillStyle = '#fff'
+      ctx.fillText(text, bx + 5, TRACK_TOP + 12)
     }
     ctx.restore()
 

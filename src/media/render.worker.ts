@@ -194,7 +194,7 @@ class Pictures {
     this.height = height
     this.input = input
     this.files = files
-    const spans = req.video.map((c) => [Math.max(0, Math.ceil(c.at * fps - 1e-6)), Math.min(total, Math.ceil((c.at + c.out - c.in) * fps - 1e-6))])
+    const spans = req.video.map((c) => [Math.max(0, Math.ceil(c.at * fps - 1e-6)), Math.min(total, Math.ceil((c.at + (c.out - c.in) / (c.speed ?? 1)) * fps - 1e-6))])
     const order = req.video.map((_, ci) => ci).sort((a, b) => req.video[a].layer - req.video[b].layer)
     this.plan = []
     this.remaining = new Int32Array(req.video.length)
@@ -259,7 +259,7 @@ class Pictures {
     if (!track || !(await track.canDecode())) throw new Error(`This browser can’t decode “${this.files.get(clip.source)!.file.name}”.`)
     const times: number[] = []
     this.plan.forEach((here, i) => {
-      if (here.includes(ci)) times.push(Math.min(clip.out - 1e-4, clip.in + (i / this.fps - clip.at)))
+      if (here.includes(ci)) times.push(Math.min(clip.out - 1e-4, clip.in + (i / this.fps - clip.at) * (clip.speed ?? 1)))
     })
     const r = this.rect(ci)
     let sink: CanvasSink
@@ -288,6 +288,8 @@ interface Voice {
   cur: AudioSample | null
   planes: Float32Array[]
   done: boolean
+  /** For a clip played faster or slower: its sound, already stretched to the timeline. */
+  stretch?: Stretch
 }
 
 /** Mixes every audible clip into 48 kHz stereo. */
@@ -309,7 +311,8 @@ class Mixer {
     const out = [data.subarray(0, n), data.subarray(n)]
     for (let ci = 0; ci < this.req.audio.length; ci++) {
       const clip = this.req.audio[ci]
-      const end = clip.at + (clip.out - clip.in)
+      const speed = clip.speed ?? 1
+      const end = clip.at + (clip.out - clip.in) / speed
       if (end <= t0) {
         // Past this clip: free its decoder.
         const done = this.voices.get(ci)
@@ -323,6 +326,21 @@ class Mixer {
       if (clip.at >= t1 || clip.volume <= 0) continue
       const v = await this.voice(ci)
       if (!v) continue
+      if (v.stretch) {
+        // Counted in whole samples from the start of the export, so consecutive seconds join exactly.
+        const g0 = Math.round(t0 * RATE)
+        const a = Math.max(Math.ceil(clip.at * RATE - 1e-6), g0)
+        const b = Math.min(Math.ceil(end * RATE - 1e-6), g0 + n)
+        if (b > a) {
+          const got = await v.stretch.pull(b - a)
+          for (let ch = 0; ch < 2; ch++) {
+            const dst = out[ch]
+            const src = got[ch]
+            for (let k = 0; k < b - a; k++) dst[a - g0 + k] += src[k] * clip.volume
+          }
+        }
+        continue
+      }
       while (!v.done) {
         checkCanceled()
         if (!v.cur) {
@@ -371,6 +389,8 @@ class Mixer {
     if (!track) return null
     if (!(await track.canDecode())) throw new Error(`This browser can’t decode the sound of “${this.files.get(clip.source)!.file.name}”.`)
     const v: Voice = { it: new AudioSampleSink(track).samples(clip.in, clip.out), cur: null, planes: [], done: false }
+    const speed = clip.speed ?? 1
+    if (Math.abs(speed - 1) > 1e-3) v.stretch = new Stretch(v.it, clip.in, clip.out, speed)
     this.voices.set(ci, v)
     return v
   }
@@ -391,4 +411,183 @@ function planes(s: AudioSample): Float32Array[] {
     out.push(p)
   }
   return out
+}
+
+/**
+ * Plays a clip's sound faster or slower without changing its pitch, like the preview does
+ * (WSOLA: overlapping 43 ms slices of the sound, each taken where it lines up best with the last one).
+ * Reads the decoded samples as they come, resampled to 48 kHz stereo, and gives back the timeline's samples.
+ */
+class Stretch {
+  private static N = 2048
+  private static HOP = 1024
+  private static TOL = 512
+  private window = new Float32Array(Stretch.N).map((_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / Stretch.N))
+  /** Input, at 48 kHz: `buf[ch][j]` is input sample `start + j`. */
+  private buf: Float32Array[] = [new Float32Array(RATE * 2), new Float32Array(RATE * 2)]
+  private start = 0
+  private len = 0
+  /** Input samples in all. */
+  private total: number
+  private ended = false
+  private it: AsyncGenerator<AudioSample>
+  private from: number
+  private speed: number
+  /** Next slice, and where the last one was taken from (-1: none yet). */
+  private m = 0
+  private prev = -1
+  private ola: Float32Array[] = [new Float32Array(Stretch.N), new Float32Array(Stretch.N)]
+  /** Finished samples waiting to be pulled. */
+  private q: Float32Array[] = [new Float32Array(RATE), new Float32Array(RATE)]
+  private qLen = 0
+  /** Output samples still to drop: the first half slice comes before the clip's start. */
+  private skip = Stretch.HOP
+
+  constructor(it: AsyncGenerator<AudioSample>, from: number, to: number, speed: number) {
+    this.it = it
+    this.from = from
+    this.speed = speed
+    this.total = Math.ceil((to - from) * RATE)
+  }
+
+  async pull(n: number): Promise<Float32Array[]> {
+    while (this.qLen < n) {
+      if (!(await this.slice())) break
+    }
+    const out = [new Float32Array(n), new Float32Array(n)]
+    const k = Math.min(n, this.qLen)
+    for (let ch = 0; ch < 2; ch++) {
+      out[ch].set(this.q[ch].subarray(0, k))
+      this.q[ch].copyWithin(0, k, this.qLen)
+    }
+    this.qLen -= k
+    return out
+  }
+
+  /** Adds one slice. False once the whole clip has been played. */
+  private async slice(): Promise<boolean> {
+    const { N, HOP, TOL } = Stretch
+    const ha = HOP * this.speed
+    const nominal = Math.round((this.m - 1) * ha)
+    if (nominal >= this.total + HOP) return false
+    const natural = this.prev + HOP
+    const need = Math.max(nominal + TOL, natural) + N
+    await this.fill(need)
+    let pos = nominal
+    if (this.prev >= 0) {
+      // Where the sound lines up best with what the last slice would have played next.
+      let best = -Infinity
+      const lo = Math.max(this.start, nominal - TOL)
+      const hi = nominal + TOL
+      const score = (p: number) => {
+        let c = 0
+        for (let j = 0; j < N / 2; j += 4) c += this.mono(p + j) * this.mono(natural + j)
+        return c
+      }
+      for (let p = lo; p <= hi; p += 2) {
+        const c = score(p)
+        if (c > best) {
+          best = c
+          pos = p
+        }
+      }
+      for (const p of [pos - 1, pos + 1]) {
+        if (p >= lo && p <= hi) {
+          const c = score(p)
+          if (c > best) {
+            best = c
+            pos = p
+          }
+        }
+      }
+    }
+    for (let ch = 0; ch < 2; ch++) {
+      const acc = this.ola[ch]
+      for (let j = 0; j < N; j++) acc[j] += this.at(ch, pos + j) * this.window[j]
+    }
+    this.prev = pos
+    this.m++
+    // The first half of the accumulator is finished.
+    const drop = Math.min(this.skip, HOP)
+    this.skip -= drop
+    this.push(HOP - drop, drop)
+    for (const acc of this.ola) {
+      acc.copyWithin(0, HOP)
+      acc.fill(0, N - HOP)
+    }
+    // Forget the input no slice can reach any more.
+    const keep = Math.min(pos, Math.round((this.m - 1) * ha) - TOL) - this.start
+    if (keep > RATE) {
+      for (const b of this.buf) b.copyWithin(0, keep, this.len)
+      this.start += keep
+      this.len -= keep
+    }
+    return true
+  }
+
+  private push(count: number, offset: number) {
+    if (count <= 0) return
+    if (this.qLen + count > this.q[0].length) {
+      this.q = this.q.map((b) => {
+        const bigger = new Float32Array((this.qLen + count) * 2)
+        bigger.set(b.subarray(0, this.qLen))
+        return bigger
+      })
+    }
+    for (let ch = 0; ch < 2; ch++) this.q[ch].set(this.ola[ch].subarray(offset, offset + count), this.qLen)
+    this.qLen += count
+  }
+
+  private at(ch: number, i: number): number {
+    const j = i - this.start
+    return j >= 0 && j < this.len ? this.buf[ch][j] : 0
+  }
+
+  private mono(i: number): number {
+    return this.at(0, i) + this.at(1, i)
+  }
+
+  /** Decodes until input sample `upTo` is there, or the clip's sound ends. */
+  private async fill(upTo: number) {
+    while (!this.ended && this.start + this.len < Math.min(upTo, this.total)) {
+      checkCanceled()
+      const r = await this.it.next()
+      if (r.done) {
+        this.ended = true
+        break
+      }
+      const s = r.value
+      const src = planes(s)
+      const { timestamp, duration, sampleRate, numberOfFrames } = s
+      s.close()
+      const g0 = Math.max(0, Math.ceil((timestamp - this.from) * RATE - 1e-6))
+      const g1 = Math.min(this.total, Math.ceil((timestamp + duration - this.from) * RATE - 1e-6))
+      const end = this.start + this.len
+      if (g1 <= end) continue
+      this.grow(g1 - this.start)
+      // A hole between two samples stays silent.
+      for (const b of this.buf) b.fill(0, this.len, Math.max(this.len, g0 - this.start))
+      const last = numberOfFrames - 1
+      for (let ch = 0; ch < 2; ch++) {
+        const p = src[Math.min(ch, src.length - 1)]
+        const dst = this.buf[ch]
+        for (let g = Math.max(g0, end); g < g1; g++) {
+          const pos = (this.from + g / RATE - timestamp) * sampleRate
+          const j = Math.min(last, Math.max(0, Math.floor(pos)))
+          const f = pos - j
+          dst[g - this.start] = p[j] + (p[Math.min(last, j + 1)] - p[j]) * f
+        }
+      }
+      this.len = g1 - this.start
+    }
+  }
+
+  private grow(size: number) {
+    if (size <= this.buf[0].length) return
+    this.buf = this.buf.map((b) => {
+      const bigger = new Float32Array(Math.max(size, b.length * 2))
+      bigger.set(b.subarray(0, this.len))
+      return bigger
+    })
+  }
 }

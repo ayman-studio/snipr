@@ -12,7 +12,7 @@
 // Elements are kept in a small pool per file, so cutting back and forth doesn't open new decoders.
 // Effects and transitions will need a WebCodecs + WebGL renderer; this class is where it will plug in.
 
-import { audioAt, type PClip, type Project, projectDuration, trackOf, videoLayersAt } from './project'
+import { audioAt, type PClip, type Project, projectDuration, sourceAt, speedOf, trackOf, videoLayersAt } from './project'
 import { clipCovers, clipRect, type Source } from './sources'
 
 type Role = 'v' | 'a' | 'i'
@@ -288,14 +288,14 @@ export class ProjectPlayer {
       el.classList.toggle('is-active', w.active && w.role !== 'a')
       if (w.role !== 'a') this.place(el as HTMLElement, w.clip, w.z)
       if (!(el instanceof HTMLMediaElement)) continue
-      const desired = w.active ? w.clip.in + (t - w.clip.at) : w.clip.in
+      const desired = w.active ? sourceAt(w.clip, t) : w.clip.in
       if (w.role === 'a') el.volume = this._muted ? 0 : Math.min(1, Math.max(0, w.clip.volume))
       if (w.active && playing) {
-        el.playbackRate = this.rate
+        el.playbackRate = Math.min(16, this.rate * speedOf(w.clip))
         if (el.paused) {
           if (Math.abs(el.currentTime - desired) > 0.04) el.currentTime = desired
           el.play().catch(() => {})
-        } else if (!el.seeking && (forceSeek || Math.abs(el.currentTime - desired) > DRIFT * this.rate)) {
+        } else if (!el.seeking && (forceSeek || Math.abs(el.currentTime - desired) > DRIFT * el.playbackRate)) {
           el.currentTime = desired
         }
       } else {

@@ -90,20 +90,21 @@ export interface Placed {
  * half stays, for the part that remains. Each caption stays up until the next one (gaps under 0.3 s), so
  * text doesn't blink between words.
  */
-export function placeCaptions(captions: readonly Caption[], clips: readonly { start: number; end: number }[]): Placed[] {
+export function placeCaptions(captions: readonly Caption[], clips: readonly { start: number; end: number; speed?: number }[]): Placed[] {
   const placed: Placed[] = []
   let offset = 0
   for (const clip of clips) {
+    const speed = clip.speed ?? 1
     for (const c of captions) {
       const words: Word[] = []
       for (const w of c.words) {
         const a = Math.max(w.start, clip.start)
         const b = Math.min(w.end, clip.end)
-        if (b - a > 0.02) words.push({ text: w.text, start: offset + a - clip.start, end: offset + b - clip.start })
+        if (b - a > 0.02) words.push({ text: w.text, start: offset + (a - clip.start) / speed, end: offset + (b - clip.start) / speed })
       }
       if (words.length) placed.push({ id: c.id, start: words[0].start, end: words[words.length - 1].end, words })
     }
-    offset += clip.end - clip.start
+    offset += (clip.end - clip.start) / speed
   }
   placed.sort((a, b) => a.start - b.start)
   for (let i = 0; i < placed.length - 1; i++) {

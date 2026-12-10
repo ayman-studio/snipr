@@ -39,12 +39,12 @@ export class EditorStore {
     try {
       const raw = localStorage.getItem(this.saveKey)
       if (!raw) return false
-      const saved = JSON.parse(raw) as { clips: [number, number][] }
+      const saved = JSON.parse(raw) as { clips: [number, number, number?][] }
       const clips = saved.clips
         .filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e <= this.sourceDuration + 0.01 && e > s)
-        .map(([s, e]) => makeClip(s, Math.min(e, this.sourceDuration)))
+        .map(([s, e, v]) => makeClip(s, Math.min(e, this.sourceDuration), typeof v === 'number' && v >= 0.1 && v <= 16 ? v : 1))
       if (clips.length === 0) return false
-      const untouched = clips.length === 1 && clips[0].start === 0 && Math.abs(clips[0].end - this.sourceDuration) < 0.01
+      const untouched = clips.length === 1 && clips[0].start === 0 && Math.abs(clips[0].end - this.sourceDuration) < 0.01 && !clips[0].speed
       if (untouched) return false
       this.set({ clips, selection: null })
       return true
@@ -117,7 +117,8 @@ export class EditorStore {
 
   private save(): void {
     try {
-      const clips = this.state.clips.map((c) => [c.start, c.end])
+      // The speed only when there is one: older saves read the same.
+      const clips = this.state.clips.map((c) => (c.speed ? [c.start, c.end, c.speed] : [c.start, c.end]))
       localStorage.setItem(this.saveKey, JSON.stringify({ clips, savedAt: Date.now() }))
     } catch {
       // Best effort, see forget().

@@ -1,5 +1,6 @@
 import { IDENTITY, isIdentity, MAX_SCALE, MIN_SCALE, type Transform } from '../../core/frame'
-import { clipLen, type PClip, type Project, trackName, trackOf } from '../../core/project'
+import { SPEEDS } from '../../core/edit'
+import { clipLen, type PClip, type Project, speedOf, trackName, trackOf } from '../../core/project'
 import type { Source } from '../../core/sources'
 import { fileSize, resolutionName, timecodeFrames } from '../format'
 import { EmptyIcon, LinkIcon, TrashIcon } from '../icons'
@@ -14,11 +15,13 @@ interface Props {
   /** Moves or resizes a picture in the frame (live while `final` is false). */
   onTransform: (id: number, fit: Transform, final: boolean) => void
   onUnlink: (ids: ReadonlySet<number>) => void
+  /** Plays the clips faster or slower (their partners too). */
+  onSpeed: (ids: ReadonlySet<number>, speed: number) => void
   onDelete: () => void
 }
 
 /** What is selected on the timeline, and the few settings it has. */
-export function PropertiesPanel({ project, sources, selection, fps, size, onVolume, onTransform, onUnlink, onDelete }: Props) {
+export function PropertiesPanel({ project, sources, selection, fps, size, onVolume, onTransform, onUnlink, onSpeed, onDelete }: Props) {
   const clips = project.clips.filter((c) => selection.has(c.id))
   const tc = (t: number) => timecodeFrames(t, fps)
 
@@ -58,6 +61,10 @@ export function PropertiesPanel({ project, sources, selection, fps, size, onVolu
   const info = one?.media.info
   const pictures = clips.filter((c) => trackOf(project, c.track)?.kind === 'video')
   const picture = pictures.length === 1 ? pictures[0] : null
+  // Speed: for clips of videos and sounds (a still image has no speed).
+  const timed = clips.filter((c) => byId.get(c.source)?.kind !== 'image')
+  const speeds = new Set(timed.map(speedOf))
+  const speed = speeds.size === 1 ? [...speeds][0] : null
 
   return (
     <section className="ed-panel ed-props" aria-label="Properties">
@@ -114,6 +121,28 @@ export function PropertiesPanel({ project, sources, selection, fps, size, onVolu
         </dl>
 
         {picture && <FrameFields key={picture.id} clip={picture} size={size} onChange={onTransform} />}
+
+        {timed.length > 0 && (
+          <div className="ed-volume">
+            <span>
+              speed <b>{speed === null ? 'mixed' : `${speed}x`}</b>
+            </span>
+            <div className="ed-speeds" role="radiogroup" aria-label="Speed">
+              {SPEEDS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  role="radio"
+                  aria-checked={speed === s}
+                  className={speed === s ? 'is-on' : ''}
+                  onClick={() => onSpeed(new Set(timed.map((c) => c.id)), s)}
+                >
+                  {s}x
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {audio.length > 0 && (
           <label className="ed-volume">

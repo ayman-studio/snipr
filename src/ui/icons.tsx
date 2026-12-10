@@ -47,6 +47,17 @@ export function CaptionsIcon() {
   )
 }
 
+/** A speedometer: playback speed. */
+export function SpeedIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M4.5 17.5a8.5 8.5 0 1 1 15 0" />
+      <path d="m12 13.5 4-4.5" />
+      <circle cx="12" cy="14" r="1" fill="currentColor" />
+    </svg>
+  )
+}
+
 export function TrashIcon() {
   return (
     <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

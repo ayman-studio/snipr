@@ -853,6 +853,33 @@
   font-weight: 500;
 }
 
+.ed-speeds {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.ed-speeds button {
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: 500 11px var(--mono);
+  cursor: pointer;
+}
+
+.ed-speeds button:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.ed-speeds button.is-on {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
 .ed-frame-fields {
   display: grid;
   gap: 8px;

@@ -4,7 +4,7 @@
 // It has its own project model (core/project.ts) and its own player; the simple editor is untouched.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { type Clip, makeClip } from '../../core/edit'
+import { type Clip, clipLength, makeClip, rateOf } from '../../core/edit'
 import type { MediaData } from '../../core/media'
 import {
   addMarker,
@@ -20,6 +20,7 @@ import {
   rippleRemove,
   reserveIds,
   rippleTrimTo,
+  setSpeed,
   setTransform,
   setVolume,
   splitAt,
@@ -27,6 +28,7 @@ import {
   unlink,
   clipsOn,
   clipAt,
+  clipEnd,
 } from '../../core/project'
 import type { Transform } from '../../core/frame'
 import { ProjectPlayer } from '../../core/projectPlayer'
@@ -122,8 +124,8 @@ function createStore(initial: SimpleHandoff | undefined, restore: LoadedProject 
   let p = emptyProject()
   let at = 0
   for (const c of initial.clips) {
-    p = placeSource(p, shapeOf(src), at, null, null, [c.start, c.end]).project
-    at += c.end - c.start
+    p = placeSource(p, shapeOf(src), at, null, null, [c.start, c.end], rateOf(c)).project
+    at += clipLength(c)
   }
   return { store: new ProjectStore(p, [src]), stops }
 }
@@ -493,7 +495,7 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
       if (next === project) return
       store.commit(next)
       if (side === 'start') {
-        const before = project.clips.filter((c) => (selection.size ? selection.has(c.id) : true) && c.at < t && c.at + (c.out - c.in) > t)
+        const before = project.clips.filter((c) => (selection.size ? selection.has(c.id) : true) && c.at < t && clipEnd(c) > t)
         player.seek(Math.min(...before.map((c) => c.at), t))
       }
     },
@@ -562,7 +564,7 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
     if (!cuts || !src || src.kind !== 'video' || src.error) return null
     const hasSound = state.project.clips.some((c) => audioTracks(state.project).some((t) => t.id === c.track))
     if (shapeOf(src).hasAudio !== hasSound) return null
-    return { src, clips: cuts.ranges.map(([a, b]) => makeClip(a, b)) }
+    return { src, clips: cuts.ranges.map(([a, b], i) => makeClip(a, b, cuts.speeds[i])) }
   })()
 
   const toSimple = () => {
@@ -740,6 +742,7 @@ export function AdvancedEditor({ initial, restore, autosave = true, extra, onSim
           onVolume={onVolume}
           onTransform={onTransform}
           onUnlink={(ids) => store.commit(unlink(store.project, ids))}
+          onSpeed={(ids, speed) => store.commit(setSpeed(store.project, ids, speed))}
           onDelete={() => remove()}
         />
       </div>
@@ -846,7 +849,7 @@ function firstFreeAudio(p: ReturnType<ProjectStore['beginGesture']>, at: number,
   const shape = shapeOf(s)
   if (!shape.hasAudio) return null
   const len = shape.still ? STILL_LEN : shape.duration
-  const free = audioTracks(p).find((t) => !t.locked && !clipsOn(p, t.id).some((c) => c.at < at + len - 1e-6 && c.at + (c.out - c.in) > at + 1e-6))
+  const free = audioTracks(p).find((t) => !t.locked && !clipsOn(p, t.id).some((c) => c.at < at + len - 1e-6 && clipEnd(c) > at + 1e-6))
   return (free ?? audioTracks(p).at(-1)!).id
 }
 

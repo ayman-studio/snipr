@@ -31,6 +31,8 @@ export interface PClip {
   volume: number
   /** Where the picture sits in the frame (video clips). None = fits the frame, centred. */
   fit?: Transform
+  /** Playback speed (2 = twice as fast, so half as long on the timeline). None = 1. */
+  speed?: number
 }
 
 export interface Marker {
@@ -68,8 +70,12 @@ export function reserveIds(p: Project): void {
   for (const x of [...p.tracks, ...p.clips, ...p.markers]) nextId = Math.max(nextId, x.id + 1)
 }
 
-export const clipLen = (c: PClip) => c.out - c.in
+export const speedOf = (c: PClip) => c.speed ?? 1
+/** Length on the timeline. */
+export const clipLen = (c: PClip) => (c.out - c.in) / speedOf(c)
 export const clipEnd = (c: PClip) => c.at + clipLen(c)
+/** Source time shown at timeline time `t`. */
+export const sourceAt = (c: PClip, t: number) => c.in + (t - c.at) * speedOf(c)
 
 export function emptyProject(): Project {
   return normalize({ tracks: [], clips: [], markers: [] })
@@ -176,9 +182,9 @@ function clearRange(clips: PClip[], trackId: number, a: number, b: number, keep:
       continue
     }
     const split = c.at < a - EPS && a - c.at >= MIN_LEN
-    if (split) out.push({ ...c, out: c.in + (a - c.at) })
+    if (split) out.push({ ...c, out: sourceAt(c, a) })
     if (end > b + EPS && end - b >= MIN_LEN) {
-      const cut = b - c.at
+      const cut = sourceAt(c, b)
       let rightId = c.id
       let link = c.link
       if (split) {
@@ -187,7 +193,7 @@ function clearRange(clips: PClip[], trackId: number, a: number, b: number, keep:
         link = c.link !== null ? (splits.get(c.link) ?? null) : null
         if (link !== null) fix.set(link, rightId)
       }
-      out.push({ ...c, id: rightId, at: b, in: c.in + cut, link })
+      out.push({ ...c, id: rightId, at: b, in: cut, link })
     }
   }
   return relink(fix.size ? out.map((c) => (fix.has(c.id) ? { ...c, link: fix.get(c.id)! } : c)) : out)
@@ -215,21 +221,23 @@ export function placeSource(
   videoTrack: number | null,
   audioTrack: number | null,
   range?: [number, number],
+  speed = 1,
 ): { project: Project; added: number[] } {
   splits.clear()
   const [inT, outT] = range ?? [0, src.still ? STILL_LEN : src.duration]
-  const len = outT - inT
+  const len = (outT - inT) / speed
+  const fast = speed !== 1 ? { speed } : {}
   let clips = p.clips.slice()
   const added: PClip[] = []
   const vTrack = src.hasVideo ? (videoTrack ?? videoTracks(p).at(-1)!.id) : null
   const aTrack = src.hasAudio ? (audioTrack ?? audioTracks(p)[0].id) : null
   if (vTrack !== null) {
     clips = clearRange(clips, vTrack, at, at + len)
-    added.push({ id: id(), source: src.id, track: vTrack, at, in: inT, out: outT, link: null, volume: 1 })
+    added.push({ id: id(), source: src.id, track: vTrack, at, in: inT, out: outT, link: null, volume: 1, ...fast })
   }
   if (aTrack !== null) {
     clips = clearRange(clips, aTrack, at, at + len)
-    added.push({ id: id(), source: src.id, track: aTrack, at, in: inT, out: outT, link: null, volume: 1 })
+    added.push({ id: id(), source: src.id, track: aTrack, at, in: inT, out: outT, link: null, volume: 1, ...fast })
   }
   if (added.length === 2) {
     added[0].link = added[1].id
@@ -255,7 +263,7 @@ export function splitAt(p: Project, t: number, ids: ReadonlySet<number> = new Se
       continue
     }
     changed = true
-    const cut = c.in + (t - c.at)
+    const cut = sourceAt(c, t)
     const rightId = id()
     pairs.set(c.id, rightId)
     clips.push({ ...c, out: cut }, { ...c, id: rightId, at: t, in: cut })
@@ -375,12 +383,12 @@ export function trimEdge(p: Project, clipId: number, edge: 'start' | 'end', t: n
     if (edge === 'start') {
       // New start: not before the source start, not past the end, not before 0.
       let at = Math.min(t, clipEnd(x) - MIN_LEN)
-      at = Math.max(at, x.at - x.in, 0)
-      changed.set(x.id, { ...x, at, in: x.in + (at - x.at) })
+      at = Math.max(at, x.at - x.in / speedOf(x), 0)
+      changed.set(x.id, { ...x, at, in: sourceAt(x, at) })
     } else {
       let end = Math.max(t, x.at + MIN_LEN)
-      end = Math.min(end, x.at + (maxOut - x.in))
-      changed.set(x.id, { ...x, out: x.in + (end - x.at) })
+      end = Math.min(end, x.at + (maxOut - x.in) / speedOf(x))
+      changed.set(x.id, { ...x, out: sourceAt(x, end) })
     }
   }
   let clips = p.clips.map((x) => changed.get(x.id) ?? x)
@@ -400,6 +408,31 @@ export function duplicateClips(p: Project, ids: ReadonlySet<number>): { project:
   let clips = p.clips.slice()
   for (const c of copies) clips = clearRange(clips, c.track, c.at, clipEnd(c))
   return { project: normalize({ ...p, clips: relink([...clips, ...copies]) }), added: copies.map((c) => c.id) }
+}
+
+/**
+ * Plays clips (with their partners) at `speed`. Each keeps its start: what follows it on its own track
+ * moves by the length it gains or loses, so nothing is overwritten and picture and sound stay together.
+ */
+export function setSpeed(p: Project, ids: ReadonlySet<number>, speed: number): Project {
+  const targets = withLinked(p, ids)
+  const locked = new Set(p.tracks.filter((t) => t.locked).map((t) => t.id))
+  const changed = new Map<number, PClip>()
+  for (const t of p.tracks) {
+    if (locked.has(t.id)) continue
+    let shift = 0
+    for (const c of clipsOn(p, t.id)) {
+      let next = shift ? { ...c, at: Math.max(0, c.at + shift) } : c
+      if (targets.has(c.id) && speedOf(c) !== speed) {
+        const { speed: _old, ...rest } = next
+        next = speed === 1 ? rest : { ...rest, speed }
+        shift += clipLen(next) - clipLen(c)
+      }
+      if (next !== c) changed.set(c.id, next)
+    }
+  }
+  if (changed.size === 0) return p
+  return normalize({ ...p, clips: p.clips.map((c) => changed.get(c.id) ?? c) })
 }
 
 export function setVolume(p: Project, ids: ReadonlySet<number>, volume: number): Project {
@@ -466,7 +499,7 @@ export function audioAt(p: Project, t: number): PClip[] {
  * When the edit is only cuts of one file (its picture on V1 and its sound on A1, linked, back to back
  * from 0, nothing else), it can be exported without re-encoding. Returns the source ranges, or null.
  */
-export function asSimpleCuts(p: Project): { source: number; ranges: [number, number][] } | null {
+export function asSimpleCuts(p: Project): { source: number; ranges: [number, number][]; speeds: number[] } | null {
   if (p.clips.length === 0) return null
   const v1 = videoTracks(p).at(-1)!
   const a1 = audioTracks(p)[0]
@@ -481,9 +514,9 @@ export function asSimpleCuts(p: Project): { source: number; ranges: [number, num
     if (v.source !== source || Math.abs(v.at - t) > 1e-3 || !isIdentity(v.fit)) return null
     if (as.length) {
       const a = as[i]
-      if (!a || a.link !== v.id || Math.abs(a.at - v.at) > 1e-3 || Math.abs(a.in - v.in) > 1e-3 || Math.abs(a.out - v.out) > 1e-3 || a.volume !== 1) return null
+      if (!a || a.link !== v.id || Math.abs(a.at - v.at) > 1e-3 || Math.abs(a.in - v.in) > 1e-3 || Math.abs(a.out - v.out) > 1e-3 || a.volume !== 1 || speedOf(a) !== speedOf(v)) return null
     }
     t = clipEnd(v)
   }
-  return { source, ranges: vs.map((v) => [v.in, v.out]) }
+  return { source, ranges: vs.map((v) => [v.in, v.out]), speeds: vs.map(speedOf) }
 }

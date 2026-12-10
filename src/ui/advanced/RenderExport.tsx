@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { audioTracks, clipsOn, type Project, projectDuration, videoTracks } from '../../core/project'
+import { audioTracks, clipsOn, type Project, projectDuration, speedOf, videoTracks } from '../../core/project'
 import { clipCovers, clipRect, type Source } from '../../core/sources'
 import { countCut } from '../../core/stats'
 import { type ExportJob, exportName, startRender } from '../../media/client'
@@ -30,13 +30,13 @@ function renderRequest(p: Project, sources: readonly Source[], size: { width: nu
       const src = byId.get(c.source)
       const r = clipRect(c, src, size.width, size.height)
       const rect = { x: r.x / size.width, y: r.y / size.height, w: r.w / size.width, h: r.h / size.height }
-      video.push({ source: c.source, at: c.at, in: c.in, out: c.out, layer, rect, covers: clipCovers(c, src, size.width, size.height) })
+      video.push({ source: c.source, at: c.at, in: c.in, out: c.out, layer, rect, covers: clipCovers(c, src, size.width, size.height), speed: speedOf(c) })
     }
   })
   const audio: RenderRequest['audio'] = []
   for (const t of audioTracks(p)) {
     if (t.off) continue
-    for (const c of clipsOn(p, t.id)) audio.push({ source: c.source, at: c.at, in: c.in, out: c.out, volume: c.volume })
+    for (const c of clipsOn(p, t.id)) audio.push({ source: c.source, at: c.at, in: c.in, out: c.out, volume: c.volume, speed: speedOf(c) })
   }
   const used = new Set([...video, ...audio].map((c) => c.source))
   return {

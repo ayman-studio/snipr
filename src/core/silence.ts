@@ -3,7 +3,7 @@
 // (one peak per 1/100 s): nothing is sent anywhere and no AI minute is used.
 // Pure functions, no DOM.
 
-import { type Clip, makeClip, MIN_CLIP } from './edit'
+import { type Clip, makeClip, MIN_CLIP, rateOf } from './edit'
 
 export interface SilenceOptions {
   /** Shortest pause worth removing, in seconds. Shorter pauses are part of speech rhythm. */
@@ -96,19 +96,19 @@ export function removeSourceRanges(clips: readonly Clip[], ranges: readonly Rang
       continue
     }
     changed = true
-    for (const p of pieces) if (p.end - p.start >= MIN_CLIP) out.push(makeClip(p.start, p.end))
+    for (const p of pieces) if ((p.end - p.start) / rateOf(clip) >= MIN_CLIP) out.push(makeClip(p.start, p.end, rateOf(clip)))
   }
   return changed ? out : clips
 }
 
-/** Seconds of the edit that removing `ranges` would take away. */
+/** Seconds of the edit (on the timeline) that removing `ranges` would take away. */
 export function removedLength(clips: readonly Clip[], ranges: readonly Range[]): number {
   let total = 0
   for (const clip of clips)
     for (const r of ranges) {
       const a = Math.max(clip.start, r.start)
       const b = Math.min(clip.end, r.end)
-      if (b > a) total += b - a
+      if (b > a) total += (b - a) / rateOf(clip)
     }
   return total
 }

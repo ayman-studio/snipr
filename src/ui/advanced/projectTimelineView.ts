@@ -12,6 +12,8 @@ import {
   moveClips,
   type PClip,
   type Project,
+  sourceAt,
+  speedOf,
   splitAt,
   trackOf,
   trimEdge,
@@ -480,6 +482,20 @@ export class ProjectTimelineView {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.45)'
       ctx.fillRect(left, top + hh * (1 - c.volume) * 0.85, right - left, 1)
     }
+    // Faster or slower: the speed in the top right corner.
+    const speed = speedOf(c)
+    if (speed !== 1 && x1 - x0 > 40) {
+      ctx.font = `600 10px ${getComputedStyle(document.documentElement).getPropertyValue('--mono')}`
+      ctx.textBaseline = 'middle'
+      const text = `${speed}x`
+      const tw = ctx.measureText(text).width + 8
+      const bx = Math.min(x1, this.canvas.clientWidth) - tw - 4
+      ctx.fillStyle = '#3291ff'
+      roundRect(ctx, bx, top + 3, tw, 15, 3)
+      ctx.fill()
+      ctx.fillStyle = '#fff'
+      ctx.fillText(text, bx + 4, top + 11)
+    }
     ctx.restore()
 
     ctx.lineWidth = selected ? 2 : 1
@@ -496,7 +512,7 @@ export class ProjectTimelineView {
     const first = Math.floor((left - x0) / tileW)
     for (let i = Math.max(0, first); x0 + i * tileW < right; i++) {
       const x = x0 + i * tileW
-      const t = src.kind === 'image' ? 0 : c.in + Math.min(clipLen(c), ((i + 0.5) * tileW) / this.pps)
+      const t = src.kind === 'image' ? 0 : sourceAt(c, c.at + Math.min(clipLen(c), ((i + 0.5) * tileW) / this.pps))
       const thumb: Thumb | null = src.media.thumbAt(t)
       if (!thumb) continue
       const b = thumb.bitmap
@@ -516,7 +532,7 @@ export class ProjectTimelineView {
     const mid = top + hh * 0.58
     const amp = hh * 0.38 * Math.min(1.5, c.volume)
     ctx.fillStyle = '#5f5f5f'
-    const secPerPx = 1 / this.pps
+    const secPerPx = speedOf(c) / this.pps
     for (let x = Math.floor(left); x < right; x++) {
       const s0 = c.in + (x - x0) * secPerPx
       if (s0 < c.in || s0 >= c.out) continue

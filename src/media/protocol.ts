@@ -66,8 +66,11 @@ export interface RenderRequest {
     rect?: { x: number; y: number; w: number; h: number }
     /** Whether it hides the whole frame (layers under it aren't drawn). Default: yes. */
     covers?: boolean
+    /** Playback speed: the clip lasts (out - in) / speed on the timeline. Default 1. */
+    speed?: number
   }[]
-  audio: { source: number; at: number; in: number; out: number; volume: number }[]
+  /** `speed` as for video: the sound keeps its pitch. */
+  audio: { source: number; at: number; in: number; out: number; volume: number; speed?: number }[]
   duration: number
   width: number
   height: number

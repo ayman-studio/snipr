@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Clip } from '../core/edit'
+import { type Clip, hasSpeed, rateOf } from '../core/edit'
 import type { MediaData } from '../core/media'
 import { countCut } from '../core/stats'
 import { type ExportJob, exportName, startExport, startRender } from '../media/client'
@@ -44,6 +44,8 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage, cap
 
   const ranges: Range[] = clips.map((c) => [c.start, c.end])
   const plan = planCopy(ranges, media.keyframes)
+  /** A clip played faster or slower can't be copied as it is: the cuts are rendered again. */
+  const speeds = hasSpeed(clips)
 
   useEffect(() => {
     if (!open) return
@@ -58,7 +60,7 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage, cap
     setOpen(false)
     setProgress(0)
     onBusyChange(true)
-    const j = kind === 'custom' || captions ? startCustom() : startExport(file, mode === 'copy' ? plan.ranges : ranges, mode, setProgress)
+    const j = kind === 'custom' || captions || speeds ? startCustom() : startExport(file, mode === 'copy' ? plan.ranges : ranges, mode, setProgress)
     job.current = j
     try {
       const { blob, extension } = await j.done
@@ -78,24 +80,25 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage, cap
   }
 
   /**
-   * Custom settings, or subtitles: the cuts are rendered again into an MP4, like an edit of the advanced
-   * editor. With subtitles and "same as the original", at the original's size and frame rate.
+   * Custom settings, subtitles or a speed change: the cuts are rendered again into an MP4, like an edit of
+   * the advanced editor. With "same as the original", at the original's size and frame rate.
    */
   const startCustom = () => {
     const v = media.info.video
     const original = kind !== 'custom'
     const size = original ? { width: v?.width ?? 1920, height: v?.height ?? 1080 } : customSize(custom, v?.width ?? 1920, v?.height ?? 1080)
     let at = 0
-    const video = ranges.map(([a, b]) => {
-      const c = { source: 1, at, in: a, out: b, layer: 0 }
-      at += b - a
+    const video = clips.map((clip) => {
+      const speed = rateOf(clip)
+      const c = { source: 1, at, in: clip.start, out: clip.end, layer: 0, ...(speed !== 1 ? { speed } : {}) }
+      at += (clip.end - clip.start) / speed
       return c
     })
     return startRender(
       {
         sources: [{ id: 1, file, kind: 'video' }],
         video,
-        audio: media.info.audio ? video.map((c) => ({ source: 1, at: c.at, in: c.in, out: c.out, volume: 1 })) : [],
+        audio: media.info.audio ? video.map((c) => ({ source: 1, at: c.at, in: c.in, out: c.out, volume: 1, ...(c.speed ? { speed: c.speed } : {}) })) : [],
         duration: at,
         ...size,
         fps: original ? (v?.frameRate ?? 30) : customFps(custom, v?.frameRate ?? 30),
@@ -178,10 +181,12 @@ export function ExportControl({ file, clips, media, onBusyChange, onMessage, cap
               </span>
             </span>
           </label>
-          {kind === 'original' && captions && (
-            <p className="export-note">Subtitles are burned into the picture, so the video is rendered again, as an MP4, at its original size.</p>
+          {kind === 'original' && (captions || speeds) && (
+            <p className="export-note">
+              {captions ? 'Subtitles are burned into the picture' : 'Part of the video plays faster or slower'}, so the video is rendered again, as an MP4, at its original size.
+            </p>
           )}
-          {kind === 'original' && !captions && (
+          {kind === 'original' && !captions && !speeds && (
             <div className="export-sub">
               <label className={`export-option ${mode === 'copy' ? 'is-checked' : ''}`}>
                 <input type="radio" name="mode" checked={mode === 'copy'} onChange={() => choose('copy')} />

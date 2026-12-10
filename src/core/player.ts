@@ -9,7 +9,7 @@
 // waits, already seeked to the start of the next jump. At the cut we swap them, so there is no seek
 // stall on screen.
 
-import { type Clip, clipLength, clipOffset, isContiguous, locate } from './edit'
+import { type Clip, clipLength, clipOffset, isContiguous, locate, rateOf } from './edit'
 
 /** Called when play/pause/mute state changes. Time is not pushed: read `player.time` in a rAF loop. */
 type Listener = () => void
@@ -123,7 +123,7 @@ export class Player {
     if (this._time >= this.duration - 0.02) this.seek(0)
     this.playing = true
     this.active.muted = this._muted
-    this.active.playbackRate = this.rate
+    this.active.playbackRate = this.speedOf(this.index)
     this.active.play().catch(() => {
       this.playing = false
       this.emit()
@@ -183,9 +183,10 @@ export class Player {
   seek(t: number): void {
     const loc = locate(this.clips, Math.max(0, t))
     if (!loc) return
-    this._time = loc.offset + (loc.sourceTime - loc.clip.start)
+    this._time = loc.offset + (loc.sourceTime - loc.clip.start) / rateOf(loc.clip)
     this.index = loc.index
     const v = this.active
+    v.playbackRate = this.speedOf(loc.index)
     if (v.seeking && !this.playing) {
       this.pendingSeek = loc.sourceTime
     } else {
@@ -214,7 +215,14 @@ export class Player {
 
   private setRate(rate: number): void {
     this.rate = rate
-    for (const v of this.videos) v.playbackRate = rate
+    this.active.playbackRate = this.speedOf(this.index)
+    if (this.standbyIndex >= 0) this.standby.playbackRate = this.speedOf(this.standbyIndex)
+  }
+
+  /** The element's playback rate for clip `i`: the clip's own speed times the J/L shuttle. */
+  private speedOf(i: number): number {
+    const c = this.clips[i]
+    return Math.min(16, this.rate * (c ? rateOf(c) : 1))
   }
 
   private reverseLoop = () => {
@@ -263,13 +271,14 @@ export class Player {
     this.standbyIndex = j
     this.standby.pause()
     this.standby.muted = true
+    this.standby.playbackRate = this.speedOf(j)
     this.standby.currentTime = this.clips[j].start
   }
 
   private syncTimeFromVideo(): void {
     const clip = this.clips[this.index]
     if (!clip) return
-    const local = Math.min(Math.max(this.active.currentTime - clip.start, 0), clipLength(clip))
+    const local = Math.min(Math.max((this.active.currentTime - clip.start) / rateOf(clip), 0), clipLength(clip))
     this._time = clipOffset(this.clips, this.index) + local
   }
 
@@ -306,7 +315,7 @@ export class Player {
       this.activeSlot = 1 - this.activeSlot
       const incoming = this.active
       incoming.muted = this._muted
-      incoming.playbackRate = this.rate
+      incoming.playbackRate = this.speedOf(next)
       incoming.classList.add('is-active')
       outgoing.classList.remove('is-active')
       incoming.play().catch(() => {})
@@ -314,6 +323,7 @@ export class Player {
       outgoing.muted = true
     } else {
       outgoing.currentTime = target.start
+      outgoing.playbackRate = this.speedOf(next)
     }
     this.index = next
     this.standbyIndex = -1

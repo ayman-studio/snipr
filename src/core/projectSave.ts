@@ -8,7 +8,7 @@
 // once it has been edited. A short summary is kept in localStorage so the home page can offer to resume
 // it without touching the disk.
 
-import type { Project } from './project'
+import { clipEnd, type Project } from './project'
 import type { Source, SourceKind } from './sources'
 
 const DIR = 'project'
@@ -295,7 +295,7 @@ export class ProjectSaver {
       await out.close()
       // A reload of this tab now comes back to this project.
       if (!this.closed) markOpen(true)
-      const duration = Math.max(0, ...snap.project.clips.map((c) => c.at + c.out - c.in))
+      const duration = Math.max(0, ...snap.project.clips.map(clipEnd))
       try {
         localStorage.setItem(SUMMARY_KEY, JSON.stringify({ name: snap.name, savedAt: file.savedAt, files: sources.length, duration } satisfies ProjectSummary))
       } catch {

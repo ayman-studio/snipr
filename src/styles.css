@@ -987,6 +987,17 @@ button {
   gap: 4px;
 }
 
+/* Speed menu (SpeedMenu.tsx): opens upwards, from the button's left edge. */
+.speed {
+  position: relative;
+}
+
+.speed .speed-menu {
+  right: auto;
+  left: 0;
+  min-width: 96px;
+}
+
 .timeline {
   display: flex;
   margin: 0 6px;
