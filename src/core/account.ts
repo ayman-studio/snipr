@@ -101,17 +101,11 @@ export const closeAccount = (): void => set({ view: null })
  * Pro features (advanced editor, silences, subtitles) are not open yet: until payment is plugged in
  * (VITE_API_URL), they are shown greyed out with "pro, coming soon" and nobody can use them.
  */
-/**
- * For the dev server only (`npm run dev`), VITE_DEV_PRO=1 in .env.local opens the Pro features without
- * an account, to try them locally. A build never reads it: the site stays locked.
- */
-const devPro = import.meta.env.DEV && import.meta.env.VITE_DEV_PRO === '1'
-
-export const proComingSoon = !accountEnabled && !devPro
+export const proComingSoon = !accountEnabled
 
 /** Whether the person can use the Pro features: only a signed-in Pro, once payment is open. */
 export function canUsePro(): boolean {
-  return devPro || (accountEnabled && Boolean(state.me?.pro))
+  return accountEnabled && Boolean(state.me?.pro)
 }
 export const canUseAdvanced = canUsePro
 
