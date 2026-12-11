@@ -1097,6 +1097,13 @@ button {
   padding: 0 16px;
 }
 
+/* Which export the main button runs: (frame-exact), (fast) or (custom). */
+.export-kind {
+  margin-left: 4px;
+  font-weight: 400;
+  opacity: 0.6;
+}
+
 .export-more {
   width: 30px;
   padding: 0;

@@ -33,18 +33,19 @@ export interface ExportPart {
   captions?: RenderRequest['captions'] | null
 }
 
-const MODE_KEY = 'snipr:export-mode'
+// A new key: frame-exact became the default, so an older choice of the fast mode doesn't carry over.
+const MODE_KEY = 'snipr:export-precision'
 const KIND_KEY = 'snipr:export-kind'
 const canEncode = typeof VideoEncoder !== 'undefined'
 
 /**
  * One click exports with the default settings. The arrow next to it holds the choices: the same as the
- * original (fast and lossless, or frame-exact), or a custom resolution, frame rate and quality.
+ * original (frame-exact by default, or fast and lossless), or a custom resolution, frame rate and quality.
  */
 export function ExportControl({ file, clips: allClips, media, onBusyChange, onMessage, captions: allCaptions, part, partName = 'selection' }: Props) {
   const [mode, setMode] = useState<ExportMode>(() => {
     const saved = localStorage.getItem(MODE_KEY)
-    return saved === 'exact' && canEncode ? 'exact' : 'copy'
+    return saved !== 'copy' && canEncode ? 'exact' : 'copy'
   })
   const [kind, setKind] = useState<'original' | 'custom'>(() => (localStorage.getItem(KIND_KEY) === 'custom' && canEncode ? 'custom' : 'original'))
   const [custom, setCustom] = useState<CustomExport>(loadCustom)
@@ -175,7 +176,8 @@ export function ExportControl({ file, clips: allClips, media, onBusyChange, onMe
   return (
     <div className="export" ref={menu}>
       <button type="button" className="btn btn-primary export-main" onClick={run} disabled={clips.length === 0}>
-        {onlyPart ? `${exportLabel()} ${partName}` : exportLabel()}
+        {onlyPart ? `${exportLabel()} ${partName}` : exportLabel()}{' '}
+        <span className="export-kind">({kind === 'custom' ? 'custom' : captions || speeds || mode === 'exact' ? 'frame-exact' : 'fast'})</span>
       </button>
       <button
         type="button"
@@ -208,6 +210,13 @@ export function ExportControl({ file, clips: allClips, media, onBusyChange, onMe
           )}
           {kind === 'original' && !captions && !speeds && (
             <div className="export-sub">
+              <label className={`export-option ${mode === 'exact' ? 'is-checked' : ''} ${canEncode ? '' : 'is-disabled'}`}>
+                <input type="radio" name="mode" checked={mode === 'exact'} disabled={!canEncode} onChange={() => choose('exact')} />
+                <span>
+                  <strong>Frame-exact</strong>
+                  <span>{canEncode ? 'Cuts land on the exact frame. Re-encodes the video, so it takes longer.' : 'This browser can’t re-encode video. Try Chrome, Edge or Safari.'}</span>
+                </span>
+              </label>
               <label className={`export-option ${mode === 'copy' ? 'is-checked' : ''}`}>
                 <input type="radio" name="mode" checked={mode === 'copy'} onChange={() => choose('copy')} />
                 <span>
@@ -218,13 +227,6 @@ export function ExportControl({ file, clips: allClips, media, onBusyChange, onMe
                       ? `Cuts snap to the nearest keyframe: here they move by up to ${seconds(plan.maxShift)}.`
                       : 'Your cuts stay exactly where you put them.'}
                   </span>
-                </span>
-              </label>
-              <label className={`export-option ${mode === 'exact' ? 'is-checked' : ''} ${canEncode ? '' : 'is-disabled'}`}>
-                <input type="radio" name="mode" checked={mode === 'exact'} disabled={!canEncode} onChange={() => choose('exact')} />
-                <span>
-                  <strong>Frame-exact</strong>
-                  <span>{canEncode ? 'Cuts land on the exact frame. Re-encodes the video, so it takes longer.' : 'This browser can’t re-encode video. Try Chrome, Edge or Safari.'}</span>
                 </span>
               </label>
             </div>
