@@ -1176,7 +1176,7 @@
   font: 600 20px var(--display);
 }
 
-.hs-footer h4 {
+.hs-footer h3 {
   margin: 0 0 12px;
   font: 500 13px var(--mono);
   color: var(--subtle);

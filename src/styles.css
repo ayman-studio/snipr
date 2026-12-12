@@ -85,6 +85,25 @@ button {
   outline-offset: 2px;
 }
 
+/* Hidden until reached with the keyboard: the first Tab of the home page jumps to the drop zone. */
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff;
+  color: #000;
+  font: 500 13px var(--mono);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
 /* ---- Shared bar --------------------------------------------------------------------------- */
 
 .bar {

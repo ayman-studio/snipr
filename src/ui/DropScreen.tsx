@@ -66,6 +66,17 @@ export function DropScreen({ loading: opening, incoming, error, onOpen, saved, o
 
   return (
     <div className="home">
+      {/* First stop of the keyboard: straight to the drop zone, past the section links. */}
+      <a
+        className="skip-link"
+        href="#drop"
+        onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('drop')?.focus()
+        }}
+      >
+        skip to the video drop
+      </a>
       <header className="bar">
         {/* The sections of the page, split on both sides of the logo. */}
         <nav className="bar-nav is-left" aria-label="Sections">
@@ -125,10 +136,10 @@ export function DropScreen({ loading: opening, incoming, error, onOpen, saved, o
         <p className="hero-sub">drop a video. edit. download. that’s it.</p>
 
         <div
+          id="drop"
           className={`drop-box ${loading ? 'is-loading' : ''}`}
           role="button"
           tabIndex={0}
-          aria-label="Choose a video to edit"
           onClick={() => !loading && input.current?.click()}
           onKeyDown={(e) => {
             if ((e.key === 'Enter' || e.key === ' ') && !loading) {

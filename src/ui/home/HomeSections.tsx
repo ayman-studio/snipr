@@ -675,7 +675,7 @@ function PlanItem({ icon, children }: { icon: IconName; children: string }) {
 function FooterColumn({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <h4>{title}</h4>
+      <h3>{title}</h3>
       <ul>
         {(Array.isArray(children) ? children : [children]).map((child, i) => (
           <li key={i}>{child}</li>
