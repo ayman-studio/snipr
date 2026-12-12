@@ -788,6 +788,14 @@ button {
   text-decoration-color: var(--text);
 }
 
+/* On a touch screen the links of the info bar reach above and below their line, for a finger. */
+@media (pointer: coarse) {
+  .info-link {
+    padding-block: 12px;
+    margin-block: -12px;
+  }
+}
+
 .whats-new {
   width: min(460px, calc(100vw - 32px));
   padding: 0;
@@ -1255,6 +1263,16 @@ button {
 
 /* ---- Small screens --------------------------------------------------------------------------- */
 
+/* The editor's single column: a row wider than the window (the bar, the tools) must never widen the page. */
+.editor {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Undo and redo exist twice in the editor (Editor.tsx): in the top bar, or next to play on a phone. */
+.btn.only-narrow {
+  display: none;
+}
+
 @media (max-width: 640px) {
   .bar {
     padding: 0 12px;
@@ -1263,13 +1281,58 @@ button {
   .file-name {
     display: none;
   }
+  /* The bar keeps the mark, the editor switch and Export: the name and the export kind give way. */
+  .editor .home-link .wordmark {
+    gap: 0;
+    font-size: 0;
+  }
+  .editor .export-kind {
+    display: none;
+  }
+  .editor .export-progress {
+    width: 120px;
+  }
+  .btn.only-wide {
+    display: none;
+  }
+  .btn.only-narrow {
+    display: inline-flex;
+  }
   .stage {
     padding: 12px 12px 10px;
   }
+  /* Two rows: play, time, undo and redo; then every tool, side by side, big enough for a thumb. */
   .controls {
-    flex-wrap: wrap;
-    padding: 8px 12px;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    padding: 10px 12px;
+    gap: 10px 8px;
+  }
+  .time {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tools {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    margin-left: 0;
+  }
+  .tools .speed {
+    display: grid;
+    min-width: 0;
+  }
+  .tools .btn {
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
+    min-width: 0;
+    height: 54px;
+    padding: 0 2px;
+    font-size: 12px;
   }
   .zoom {
     display: none;
@@ -1281,6 +1344,85 @@ button {
     left: 12px;
     right: 12px;
     bottom: 12px;
+  }
+}
+
+/* Touch screens: the simple editor's buttons get a finger-sized target (44px, the usual minimum). */
+@media (pointer: coarse) {
+  .editor .btn {
+    height: 44px;
+  }
+  .editor .btn-icon {
+    width: 44px;
+  }
+  .editor .export-more {
+    width: 40px;
+  }
+  .editor .export-progress {
+    height: 44px;
+  }
+  .editor .btn-play {
+    width: 48px;
+    height: 48px;
+  }
+  .editor .mode-switch button {
+    height: 36px;
+  }
+  .editor .home-link {
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+  .export-row > div {
+    gap: 6px;
+  }
+  .export-pick {
+    height: 36px;
+    min-width: 40px;
+    padding: 0 10px;
+  }
+  .export-scope button {
+    min-height: 40px;
+  }
+  .editor .speed-menu button {
+    height: 34px;
+  }
+}
+
+/* The export menu never runs off the bottom of a short screen: it scrolls inside instead. */
+.export-menu {
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The smallest phones (320px wide): a little less padding, so the bar still holds Export. */
+@media (max-width: 380px) {
+  .editor .mode-switch button {
+    padding: 0 7px;
+  }
+  .editor .export-main {
+    padding: 0 12px;
+  }
+}
+
+/* A phone held sideways: too short for the preview, the tools and the timeline at once. The preview keeps
+   a usable height and the editor scrolls down to the rest. */
+@media (max-height: 520px) {
+  .editor {
+    grid-template-rows: auto minmax(200px, 1fr) auto auto auto;
+    overflow-y: auto;
+  }
+  .stage {
+    padding-block: 8px;
+  }
+}
+
+/* Same thing, in the narrow layout above: the tools keep their taller cells. */
+@media (pointer: coarse) and (max-width: 640px) {
+  .editor .tools .btn {
+    height: 56px;
   }
 }
 

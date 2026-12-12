@@ -38,6 +38,8 @@ interface Toast {
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const mod = isMac ? '⌘' : 'Ctrl+'
+/** A phone or a tablet: the hints talk about taps and pinches instead of keys. */
+const touchScreen = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
 export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvanced }: Props) {
   const [store] = useState(() => new EditorStore(media.info.duration, fileKey(file)))
@@ -192,7 +194,11 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
 
   // Pro: cuts every pause longer than half a second, from the waveform, on the device. One undo brings them back.
   const removeSilences = useCallback(() => {
-    if (proComingSoon) return
+    // Said out loud: on a touch screen there is no hover tag to tell why nothing happens.
+    if (proComingSoon) {
+      setToast({ text: 'Removing silences in one click comes with Pro, soon.' })
+      return
+    }
     if (!canUsePro()) {
       openAccount({ kind: 'pro', reason: 'silences' })
       return
@@ -224,7 +230,10 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
 
   // Pro: auto subtitles, in a panel beside the preview.
   const toggleSubtitles = useCallback(() => {
-    if (proComingSoon) return
+    if (proComingSoon) {
+      setToast({ text: 'Auto subtitles come with Pro, soon.' })
+      return
+    }
     if (!canUsePro()) {
       openAccount({ kind: 'pro', reason: 'subtitles' })
       return
@@ -313,6 +322,19 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
   const hasSelection = state.selection !== null
   const edited = state.clips.length !== 1 || state.clips[0].start > 0 || state.clips[0].end < media.info.duration
 
+  // Undo and redo sit in the top bar. A phone has no room left there, so they move down next to the play
+  // button: the CSS hides the copy that is not used, which takes it out of the accessibility tree too.
+  const undoRedo = (where: 'only-wide' | 'only-narrow') => (
+    <>
+      <button type="button" className={`btn btn-icon ${where}`} onClick={() => store.undo()} disabled={!state.canUndo} data-tip={`undo (${mod}Z)`} aria-label="Undo">
+        <UndoIcon />
+      </button>
+      <button type="button" className={`btn btn-icon ${where}`} onClick={() => store.redo()} disabled={!state.canRedo} data-tip={`redo (${mod}⇧Z)`} aria-label="Redo">
+        <UndoIcon flip />
+      </button>
+    </>
+  )
+
   return (
     <div className="editor">
       <header className="bar">
@@ -333,12 +355,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
         />
         <ModeSwitch mode="simple" onChange={() => onAdvanced(state.clips)} disabled={exporting} />
         <div className="bar-actions">
-          <button type="button" className="btn btn-icon" onClick={() => store.undo()} disabled={!state.canUndo} data-tip={`undo (${mod}Z)`} aria-label="Undo">
-            <UndoIcon />
-          </button>
-          <button type="button" className="btn btn-icon" onClick={() => store.redo()} disabled={!state.canRedo} data-tip={`redo (${mod}⇧Z)`} aria-label="Redo">
-            <UndoIcon flip />
-          </button>
+          {undoRedo('only-wide')}
           <ExportControl
             file={file}
             clips={state.clips}
@@ -387,6 +404,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
           {playing ? <PauseIcon /> : <PlayIcon />}
         </button>
         <span className="time" ref={timeEl} aria-live="off" />
+        {undoRedo('only-narrow')}
         <div className="tools">
           <button type="button" className="btn" onClick={split} data-tip="split at the playhead (S)">
             <ScissorsIcon /> Split
@@ -431,12 +449,18 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
 
       <p className="hint">
         {state.selection?.kind === 'clip'
-          ? 'Drag an edge of the clip to shorten it, press Delete to remove it, or export only this part. Esc to cancel.'
+          ? touchScreen
+            ? 'Drag an edge of the clip to shorten it, tap Delete to remove it, or export only this part.'
+            : 'Drag an edge of the clip to shorten it, press Delete to remove it, or export only this part. Esc to cancel.'
           : hasSelection
-          ? 'Press Delete to remove it, or export only this part from the export menu. Esc to cancel.'
+          ? touchScreen
+            ? 'Tap Delete to remove it, or export only this part from the export menu.'
+            : 'Press Delete to remove it, or export only this part from the export menu. Esc to cancel.'
           : edited
             ? 'Drag across another passage to remove it, or export when you’re done.'
-            : 'Drag across a passage on the timeline, then press Delete. Or press S to split at the playhead.'}
+            : touchScreen
+              ? 'Drag across a passage on the timeline, then tap Delete. Pinch the timeline to zoom.'
+              : 'Drag across a passage on the timeline, then press Delete. Or press S to split at the playhead.'}
       </p>
 
       {toast && (

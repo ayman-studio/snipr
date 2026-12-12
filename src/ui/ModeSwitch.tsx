@@ -37,9 +37,15 @@ export function ModeSwitch({ mode, onChange, disabled = false }: { mode: Mode; o
           disabled={disabled}
           // The advanced editor is Pro, not open yet: greyed out, it only shows its preview.
           aria-disabled={m === 'advanced' && proComingSoon ? true : undefined}
-          onClick={() => {
+          onClick={(e) => {
             hide()
-            if (m === 'advanced' && proComingSoon) return
+            // Locked: a tap shows its preview and the "coming soon", as hovering does with a mouse.
+            if (m === 'advanced' && proComingSoon) {
+              const el = e.currentTarget
+              setPeek({ mode: m, x: el.offsetLeft + el.offsetWidth / 2 })
+              timer.current = window.setTimeout(() => setPeek(null), 2500)
+              return
+            }
             if (mode !== m) onChange(m)
           }}
           onPointerEnter={(e) => e.pointerType === 'mouse' && show(m, e.currentTarget, peek ? 0 : 160)}

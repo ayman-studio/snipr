@@ -193,6 +193,32 @@ dd {
   dd + dt {
     margin-top: 10px;
   }
+
+  .lg-bar,
+  .lg-main,
+  .lg-foot {
+    padding-inline: 20px;
+  }
+}
+
+/* Touch screens: the logo, the language switch and the footer links are big enough for a finger. */
+@media (pointer: coarse) {
+  .lg-logo {
+    min-height: 44px;
+  }
+
+  .lg-lang a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding-inline: 14px;
+  }
+
+  .lg-foot nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
 }
 
 .lg-fr {

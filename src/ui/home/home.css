@@ -1365,3 +1365,24 @@
 .hs-signin:hover {
   color: var(--text);
 }
+
+/* ---- Touch screens: links big enough for a finger ------------------------------------------------ */
+
+@media (pointer: coarse) {
+  .hs-footer ul {
+    gap: 0;
+  }
+
+  .hs-footer li > a,
+  .hs-footer li > button {
+    min-width: 44px;
+    min-height: 40px;
+  }
+
+  /* An inline link keeps its line, only its target grows. */
+  .hs-tiny a {
+    display: inline-block;
+    padding-block: 10px;
+    margin-block: -10px;
+  }
+}

@@ -16,6 +16,8 @@ const MAX_PX_PER_SEC = 600
 const SNAP_PX = 8
 /** How close (in pixels) to a clip's edge the pointer grabs it, to shorten the clip. */
 const EDGE_PX = 6
+/** How much farther a finger reaches than a mouse pointer, for those distances. */
+const TOUCH_REACH = 2.5
 
 /**
  * Heights of the picture row and of the sound row. In the simple editor they are stacked into one clip;
@@ -57,6 +59,12 @@ export class TimelineView {
   /** Timeline time shown at the left edge. */
   private scroll = 0
   private drag: Drag | null = null
+  /** The fingers on the timeline (pointer id → clientX), for the two-finger zoom of touch screens. */
+  private touches = new Map<number, number>()
+  /** A two-finger zoom: the spread and zoom it started from, and the time held under the fingers. */
+  private pinch: { dist: number; zoom: number; t: number } | null = null
+  /** One finger is still down after a pinch. */
+  private afterPinch = false
   private drawQueued = false
   private raf = 0
   private lastPlayheadX = NaN
@@ -142,8 +150,7 @@ export class TimelineView {
 
   /** Zooms keeping time `t` under the x position `aroundX` of the canvas. */
   private zoomAround(factor: number, aroundX: number, t: number): void {
-    const max = Math.max(1, (MAX_PX_PER_SEC * this.duration) / Math.max(1, this.width - 2 * PAD))
-    this.zoom = Math.min(max, Math.max(1, this.zoom * factor))
+    this.zoom = Math.min(this.maxZoom, Math.max(1, this.zoom * factor))
     this.scroll = t - (aroundX - PAD) / this.pps
     this.clampScroll()
     this.requestDraw()
@@ -153,6 +160,11 @@ export class TimelineView {
 
   private get duration() {
     return Math.max(this.store.duration, 0.001)
+  }
+
+  /** The closest zoom: MAX_PX_PER_SEC. */
+  private get maxZoom() {
+    return Math.max(1, (MAX_PX_PER_SEC * this.duration) / Math.max(1, this.width - 2 * PAD))
   }
 
   /** Pixels per second of timeline. */
@@ -452,18 +464,18 @@ export class TimelineView {
   // ---- interaction --------------------------------------------------------------------------------
 
   /** The clip edge under the pointer, if any: the side of the pointer says which of two touching clips. */
-  private edgeAt(x: number, y: number): Extract<Drag, { kind: 'trim' }> | null {
+  private edgeAt(x: number, y: number, grab = EDGE_PX): Extract<Drag, { kind: 'trim' }> | null {
     if (this.tool !== 'select' || y < TRACK_TOP || y > TRACK_TOP + this.trackH) return null
     let offset = 0
     let best: Extract<Drag, { kind: 'trim' }> | null = null
-    let bestPx = EDGE_PX + 1
+    let bestPx = grab + 1
     for (const clip of this.store.getState().clips) {
       const len = clipLength(clip)
       const a = offset
       const b = offset + len
       offset = b
       // Too narrow on screen to grab an edge without meaning the clip itself.
-      if ((b - a) * this.pps < 3 * EDGE_PX) continue
+      if ((b - a) * this.pps < 3 * grab) continue
       const min = MIN_CLIP / rateOf(clip)
       const ax = this.xAt(a)
       const bx = this.xAt(b)
@@ -476,7 +488,7 @@ export class TimelineView {
         best = { kind: 'trim', id: clip.id, edge: 'end', from: a, to: b, min: a + min, max: b, t: b }
       }
     }
-    return bestPx <= EDGE_PX ? best : null
+    return bestPx <= grab ? best : null
   }
 
   /** Applies a trim: the clip keeps only what is left of it, and what follows moves up. */
@@ -500,10 +512,22 @@ export class TimelineView {
   private onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return
     this.canvas.setPointerCapture(e.pointerId)
+    if (e.pointerType === 'touch') {
+      this.touches.set(e.pointerId, e.clientX)
+      // A second finger: the timeline zooms and slides with the two fingers, and whatever the first one
+      // had started is dropped.
+      if (this.touches.size === 2) {
+        this.startPinch()
+        return
+      }
+      if (this.pinch || this.touches.size > 2) return
+    }
     const { x, y } = this.local(e)
     const t = this.timeAt(x)
     const sel = this.store.getState().selection
     const playheadX = this.xAt(this.player.time)
+    // A finger covers far more than a mouse pointer: edges and the playhead are easier to grab with it.
+    const reach = e.pointerType === 'touch' ? TOUCH_REACH : 1
 
     if (this.tool === 'razor' && y >= TRACK_TOP) {
       // The razor cuts where you click, and nothing else.
@@ -516,24 +540,24 @@ export class TimelineView {
       // Grab an edge of the current selection to adjust it.
       const ax = this.xAt(sel.a)
       const bx = this.xAt(sel.b)
-      if (Math.abs(x - bx) <= 8) {
+      if (Math.abs(x - bx) <= 8 * reach) {
         this.drag = { kind: 'range', anchor: sel.a }
         return
       }
-      if (Math.abs(x - ax) <= 8) {
+      if (Math.abs(x - ax) <= 8 * reach) {
         this.drag = { kind: 'range', anchor: sel.b }
         return
       }
     }
     // A clip's edge, unless the playhead is closer to the pointer.
-    const edge = this.edgeAt(x, y)
+    const edge = this.edgeAt(x, y, EDGE_PX * reach)
     if (edge && !(Math.abs(x - playheadX) < Math.abs(x - this.xAt(edge.t)))) {
       if (this.player.isPlaying) this.player.pause()
       this.drag = edge
       this.store.select({ kind: 'clip', id: edge.id })
       return
     }
-    if (y < TRACK_TOP || Math.abs(x - playheadX) <= 7) {
+    if (y < TRACK_TOP || Math.abs(x - playheadX) <= 7 * reach) {
       this.drag = { kind: 'scrub' }
       if (this.player.isPlaying) this.player.pause()
       this.player.seek(t)
@@ -542,7 +566,35 @@ export class TimelineView {
     this.drag = { kind: 'pending', x, t }
   }
 
+  /** Two fingers are down: from now on they zoom and slide the timeline, until both are lifted. */
+  private startPinch() {
+    this.drag = null
+    const [a, b] = [...this.touches.values()]
+    const mid = this.local({ clientX: (a + b) / 2, clientY: 0 }).x
+    this.pinch = { dist: Math.max(1, Math.abs(a - b)), zoom: this.zoom, t: this.scroll + (mid - PAD) / this.pps }
+    this.requestDraw()
+  }
+
+  /** The time under the middle of the two fingers stays under it; their spread sets the zoom. */
+  private movePinch() {
+    if (!this.pinch || this.touches.size < 2) return
+    const [a, b] = [...this.touches.values()]
+    const mid = this.local({ clientX: (a + b) / 2, clientY: 0 }).x
+    this.zoom = Math.min(this.maxZoom, Math.max(1, (this.pinch.zoom * Math.max(1, Math.abs(a - b))) / this.pinch.dist))
+    this.scroll = this.pinch.t - (mid - PAD) / this.pps
+    this.clampScroll()
+    this.requestDraw()
+  }
+
   private onPointerMove = (e: PointerEvent) => {
+    if (e.pointerType === 'touch' && this.touches.has(e.pointerId)) {
+      this.touches.set(e.pointerId, e.clientX)
+      if (this.pinch) {
+        this.movePinch()
+        return
+      }
+      if (this.afterPinch) return
+    }
     const { x, y } = this.local(e)
     if (!this.drag) {
       const playheadX = this.xAt(this.player.time)
@@ -583,6 +635,16 @@ export class TimelineView {
   }
 
   private onPointerUp = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') {
+      this.touches.delete(e.pointerId)
+      if (this.pinch || this.afterPinch) {
+        // The finger left after a pinch does nothing until it is lifted too.
+        this.pinch = null
+        this.afterPinch = this.touches.size > 0
+        this.drag = null
+        return
+      }
+    }
     const drag = this.drag
     this.drag = null
     if (drag?.kind === 'trim') {
