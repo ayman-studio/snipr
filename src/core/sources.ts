@@ -143,7 +143,7 @@ export function openSource(file: File, thumbHeight: number, onChange: () => void
 
 /** Adopts a file the simple editor already read, without reading it again. */
 export function adoptSource(file: File, url: string, media: MediaData): Source {
-  return { id: nextId++, kind: 'video', file, url, media, loading: false, error: null }
+  return { id: nextId++, kind: media.info.video ? 'video' : 'audio', file, url, media, loading: false, error: null }
 }
 
 /** A saved source whose file is gone: it keeps its place, and the same file dropped again fills it. */

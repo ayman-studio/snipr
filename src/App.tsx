@@ -6,9 +6,11 @@ import { type Clip, makeClip } from './core/edit'
 import { MediaData } from './core/media'
 import { forgetProject, type LoadedProject, loadProject, readSummary, wasOpen } from './core/projectSave'
 import { analyze } from './media/client'
+import type { AnalyzeEvent } from './media/protocol'
 import type { SimpleHandoff } from './ui/advanced/AdvancedEditor'
 import { DropScreen } from './ui/DropScreen'
 import { type Editors, loadEditors, loadedEditors } from './ui/loadEditors'
+import { isSoundFile, isVideoFile, pickMedia } from './ui/mediaFiles'
 import { Tips } from './ui/Tips'
 import { THUMB_HEIGHT_PX } from './ui/thumbSize'
 // The editors' styles stay in the main stylesheet, in the same order as before they were split off,
@@ -160,7 +162,7 @@ function Screens() {
     setPhase({ kind: 'loading', file })
     const token = ++opening.current
     let media: MediaData | null = null
-    stopAnalysis.current = analyze(file, THUMB_HEIGHT_PX, (e) => {
+    const onEvent = (e: AnalyzeEvent) => {
       switch (e.type) {
         case 'info':
           media = new MediaData(e.info)
@@ -169,7 +171,9 @@ function Screens() {
             const show = () => {
               // Another video was opened meanwhile.
               if (opening.current !== token) return
-              smoothly(() => setPhase({ kind: 'editing', file, url: URL.createObjectURL(file), media: ready, extra }))
+              // An MP3 is played from its repacked copy, where the player finds any time exactly.
+              const played = e.listen ? new Blob([e.listen], { type: 'audio/mp4' }) : file
+              smoothly(() => setPhase({ kind: 'editing', file, url: URL.createObjectURL(played), media: ready, extra }))
             }
             loadEditors().then(show, () => {
               if (opening.current !== token) return
@@ -201,11 +205,13 @@ function Screens() {
           break
         case 'error':
           // Before the editor opened, the file itself could not be read.
-          if (!media) setPhase({ kind: 'empty', error: readError(e.message) })
+          if (!media) setPhase({ kind: 'empty', error: readError(e.message, file) })
           else console.warn('[snipr] analysis:', e.message)
           break
       }
-    })
+    }
+    // A file with sound and no picture opens too: the sound is edited alone.
+    stopAnalysis.current = analyze(file, THUMB_HEIGHT_PX, onEvent, true)
   }, [])
 
   // "Edit in Snipr": the video handed over by another site opens like a dropped one.
@@ -242,7 +248,7 @@ function Screens() {
     }
   }, [editing])
 
-  // A video can be dropped anywhere on the page, at any time.
+  // A video or a sound can be dropped anywhere on the page, at any time.
   useEffect(() => {
     const over = (e: DragEvent) => {
       if (e.dataTransfer?.types.includes('Files')) {
@@ -254,9 +260,9 @@ function Screens() {
       if (e.relatedTarget === null) document.body.classList.remove('is-dragging')
     }
     const take = (files: File[]) => {
-      const file = files.find(isVideoFile)
+      const file = pickMedia(files)
       if (file) open(file, advancedOn.current ? files.filter((f) => f !== file) : undefined)
-      else if (files.length) setPhase({ kind: 'empty', error: 'That file is not a video. Drop an MP4, MOV or WebM file.' })
+      else if (files.length) setPhase({ kind: 'empty', error: 'That file is not a video or a sound. Drop an MP4, MOV or WebM video, or an MP3, WAV or M4A sound.' })
     }
     const drop = (e: DragEvent) => {
       // The advanced editor takes the files itself, into its assets.
@@ -377,6 +383,7 @@ function Screens() {
   return (
     <DropScreen
       loading={phase.kind === 'loading'}
+      sound={phase.kind === 'loading' && isSoundFile(phase.file) && !isVideoFile(phase.file)}
       incoming={incoming}
       error={phase.kind === 'empty' ? (phase.error ?? bridgeError) : undefined}
       onOpen={open}
@@ -387,11 +394,8 @@ function Screens() {
   )
 }
 
-function isVideoFile(f: File): boolean {
-  return f.type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv)$/i.test(f.name)
-}
-
-function readError(message: string): string {
-  if (message === 'no-video') return 'This file has no video track. Drop a video file.'
+function readError(message: string, file: File): string {
+  if (message === 'no-media') return 'This file has no picture and no sound. Drop a video or a sound file.'
+  if (isSoundFile(file) && !isVideoFile(file)) return 'Snipr can’t read this file. Try an MP3, WAV or M4A sound.'
   return 'Snipr can’t read this file. Try an MP4, MOV or WebM video.'
 }

@@ -3,6 +3,7 @@
 // hands that file to the browser's download.
 
 import { BufferTarget, type Target } from 'mediabunny'
+import { exportAudio } from './audioExporter'
 import { exportEdit } from './exporter'
 import { openOpfsTarget } from './opfs'
 import type { ExportEvent, ExportRequest } from './protocol'
@@ -22,20 +23,16 @@ self.onmessage = async (ev: MessageEvent<ExportRequest | { type: 'cancel' }>) =>
     const buffer = opfs ? null : new BufferTarget()
     const target: Target = opfs?.target ?? buffer!
     let last = 0
-    const result = await exportEdit({
-      source: req.file,
-      ranges: req.ranges,
-      mode: req.mode,
-      target,
-      signal,
-      onProgress: (value) => {
-        const now = performance.now()
-        if (now - last > 100 || value === 1) {
-          last = now
-          post({ type: 'progress', value })
-        }
-      },
-    })
+    const onProgress = (value: number) => {
+      const now = performance.now()
+      if (now - last > 100 || value === 1) {
+        last = now
+        post({ type: 'progress', value })
+      }
+    }
+    const job = { source: req.file, ranges: req.ranges, mode: req.mode, target, signal, onProgress }
+    // A file with no picture is written as a sound file.
+    const result = req.audio ? await exportAudio({ ...job, settings: req.audio }) : await exportEdit(job)
     opfs?.close()
     const out = buffer?.buffer ?? null
     post(

@@ -23,6 +23,14 @@ Then open http://localhost:5173 and drop a video on the page.
 - **⌘Z / Ctrl+Z** undoes, **⇧⌘Z / Ctrl+Y** redoes. **+/−** or pinch zooms the timeline.
 - **Export** downloads the result in the same format as the source. Your cuts are saved in the browser, so reopening the same file brings them back.
 
+### Sounds
+
+Drop a sound alone (MP3, WAV, M4A, OGG, FLAC) and it opens the same way, with its waveform in place of the picture. It exports in its own format: an MP3 stays an MP3.
+
+- **Exact** (default): the sound is cut to the sample and encoded again at the same bitrate, with a few milliseconds of fade on each side of a cut so it doesn't click. WAV and FLAC stay lossless.
+- **Fast, lossless**: the sound is copied as it is; a cut moves by a hundredth of a second or so.
+- **Another format**: MP3, WAV or M4A.
+
 ### Export modes
 
 - **Fast, original quality** (default): the video is copied without re-encoding, so export takes seconds and loses nothing. Each cut moves to the nearest keyframe (on phone footage, within about a second). The export menu shows how far.
@@ -39,6 +47,8 @@ Then open http://localhost:5173 and drop a video on the page.
 - Preview plays the original file with two `<video>` elements (hardware decoding, streamed from disk). While one plays, the other waits at the next cut, so cuts play back without a stall.
 - File reading, thumbnails, waveform and export run in Web Workers with [Mediabunny](https://mediabunny.dev) (MPL-2.0), so the interface never freezes.
 - Exports are streamed to the browser's private storage (OPFS), then downloaded: even a multi-gigabyte export never has to fit in memory.
+- Browsers can't encode MP3 or FLAC, so those are written with [LAME](https://lame.sourceforge.io) (LGPL) and [libFLAC](https://xiph.org/flac/) (BSD), compiled to WebAssembly and packaged by Mediabunny (`@mediabunny/mp3-encoder`, `@mediabunny/flac-encoder`). They are only fetched when such a file is exported.
+- An MP3 has no index, so a browser's player lands beside the time it is asked for. To hear exactly what the export will cut, an MP3 is played from a copy repacked as an MP4, in memory, without re-encoding.
 
 ## License
 

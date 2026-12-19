@@ -42,7 +42,8 @@ export class Player {
   private heldFrom: boolean | null = null
   onError: ((message: string) => void) | null = null
 
-  constructor(url: string) {
+  /** `sound`: the file has no picture, so there is nothing to show (and nothing wrong with showing nothing). */
+  constructor(url: string, sound = false) {
     this.element = document.createElement('div')
     this.element.className = 'player'
     const make = () => {
@@ -60,7 +61,7 @@ export class Player {
     // A file whose audio plays but whose video codec the browser can't decode (HEVC in some browsers)
     // doesn't raise an error: it just has no picture. Detect that case.
     this.videos[0].addEventListener('loadedmetadata', () => {
-      if (this.videos[0].videoWidth === 0) this.onError?.('unsupported')
+      if (!sound && this.videos[0].videoWidth === 0) this.onError?.('unsupported')
     })
     this.videos[0].classList.add('is-active')
     this.videos[1].muted = true

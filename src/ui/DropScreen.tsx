@@ -2,6 +2,7 @@ import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { ProjectSummary } from '../core/projectSave'
 import { useHydrated } from './hydrated'
 import { InfoBar } from './InfoBar'
+import { MEDIA_ACCEPT } from './mediaFiles'
 import { Wordmark } from './Wordmark'
 
 // The animated background loads in its own chunk after the page is up: it never delays the drop box.
@@ -44,6 +45,8 @@ const NAV: [string, string][] = [
 
 interface Props {
   loading: boolean
+  /** The file being opened is a sound, not a video. */
+  sound?: boolean
   /** Another site is handing a video over ("Edit in Snipr"): what to show while it arrives. */
   incoming?: string
   error?: string
@@ -58,7 +61,7 @@ interface Props {
  * Home page: one headline, one sentence, and the import box right under it. Dropping a video anywhere
  * on the page opens it straight in the editor, with no extra step.
  */
-export function DropScreen({ loading: opening, incoming, error, onOpen, saved, onResume, onForget }: Props) {
+export function DropScreen({ loading: opening, sound, incoming, error, onOpen, saved, onResume, onForget }: Props) {
   const loading = opening || !!incoming
   const input = useRef<HTMLInputElement>(null)
   // The page comes prerendered (scripts/prerender.mjs): the canvases are added once React has taken it over.
@@ -151,13 +154,13 @@ export function DropScreen({ loading: opening, incoming, error, onOpen, saved, o
           {loading ? (
             <>
               <span className="spinner" aria-hidden="true" />
-              <span className="drop-box-title">{opening ? 'opening your video…' : incoming}</span>
+              <span className="drop-box-title">{opening ? `opening your ${sound ? 'sound' : 'video'}…` : incoming}</span>
             </>
           ) : (
             <>
               <UploadIcon />
               <span className="drop-box-title">drop your video here</span>
-              <span className="drop-box-sub">MP4, MOV or WebM. It never leaves your device.</span>
+              <span className="drop-box-sub">MP4, MOV, WebM, or a sound alone: MP3, WAV, M4A. It never leaves your device.</span>
               <span className="btn btn-primary drop-box-button">Choose a file</span>
             </>
           )}
@@ -190,7 +193,7 @@ export function DropScreen({ loading: opening, incoming, error, onOpen, saved, o
       <input
         ref={input}
         type="file"
-        accept="video/*,.mov,.mp4,.m4v,.webm,.mkv"
+        accept={MEDIA_ACCEPT}
         hidden
         onChange={(e) => {
           const f = e.target.files?.[0]

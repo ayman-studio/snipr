@@ -5,29 +5,38 @@ import {
   ALL_FORMATS,
   AudioSampleSink,
   BlobSource,
+  BufferTarget,
   CanvasSink,
+  EncodedAudioPacketSource,
   EncodedPacketSink,
   Input,
   type InputAudioTrack,
   type InputVideoTrack,
+  Mp3InputFormat,
+  Mp4OutputFormat,
+  Output,
 } from 'mediabunny'
-import { outputFormatFor } from './formats'
+import { canEncodeLike, isLossless } from './audioCodecs'
+import { audioOutputFor, outputFormatFor } from './formats'
 import type { AnalyzeEvent, AnalyzeRequest, MediaInfo } from './protocol'
 
 const post = (e: AnalyzeEvent, transfer: Transferable[] = []) => self.postMessage(e, { transfer })
 
 /** Waveform resolution: peaks per second of source. */
 const WAVE_RATE = 100
+/** Above this size an MP3 gets no copy to listen to (it is held in memory): its playhead may be a little off. */
+const LISTEN_COPY_MAX = 400 * 1024 * 1024
 
 self.onmessage = async (ev: MessageEvent<AnalyzeRequest>) => {
   if (ev.data.type !== 'analyze') return
-  const { file, thumbHeight, allowAudioOnly } = ev.data
+  const { file, thumbHeight, allowAudioOnly, mp3InMp4 } = ev.data
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
   try {
     const format = await input.getFormat()
     const video = await input.getPrimaryVideoTrack()
     const audio = await input.getPrimaryAudioTrack()
-    if (!video && !(allowAudioOnly && audio)) throw new Error('no-video')
+    if (!video && !audio) throw new Error('no-media')
+    if (!video && !allowAudioOnly) throw new Error('no-video')
     const duration = await input.computeDuration([...(video ? [video] : []), ...(audio ? [audio] : [])])
 
     const fr = video ? await video.computeFrameRateMetrics().catch(() => null) : null
@@ -35,7 +44,8 @@ self.onmessage = async (ev: MessageEvent<AnalyzeRequest>) => {
       duration,
       mimeType: await input.getMimeType().catch(() => file.type || 'video/mp4'),
       container: format.name,
-      extension: outputFormatFor(format).fileExtension,
+      // A file with no picture is exported as a sound file.
+      extension: video ? outputFormatFor(format).fileExtension : audioOutputFor(format).extension,
       video: video
         ? {
             codec: await video.getCodec(),
@@ -53,10 +63,13 @@ self.onmessage = async (ev: MessageEvent<AnalyzeRequest>) => {
             sampleRate: await audio.getSampleRate(),
             channels: await audio.getNumberOfChannels(),
             canDecode: await audio.canDecode().catch(() => false),
+            // Only a sound edited alone needs to know how it can be written again.
+            ...(video ? {} : await audioDetails(audio)),
           }
         : null,
     }
-    post({ type: 'info', info })
+    const listen = !video && audio && mp3InMp4 && format instanceof Mp3InputFormat && file.size <= LISTEN_COPY_MAX ? await listenCopy(audio) : null
+    post({ type: 'info', info, ...(listen ? { listen } : {}) }, listen ? [listen] : [])
 
     const keyframes = video ? await readKeyframes(video) : new Float64Array(0)
     post({ type: 'keyframes', times: keyframes }, [keyframes.buffer])
@@ -69,6 +82,46 @@ self.onmessage = async (ev: MessageEvent<AnalyzeRequest>) => {
     post({ type: 'error', message: err instanceof Error ? err.message : String(err) })
   } finally {
     input.dispose()
+  }
+}
+
+/** What the export of a sound needs to know: its bitrate, the length of its packets, how it can be written again. */
+async function audioDetails(track: InputAudioTrack) {
+  const codec = await track.getCodec()
+  const stats = await track.computePacketStats(200).catch(() => null)
+  const bitrate = stats && Number.isFinite(stats.averageBitrate) ? Math.round(stats.averageBitrate) : undefined
+  const packet = stats && stats.averagePacketRate > 0 && Number.isFinite(stats.averagePacketRate) ? 1 / stats.averagePacketRate : undefined
+  return {
+    ...(bitrate ? { bitrate } : {}),
+    ...(packet ? { packet } : {}),
+    lossless: isLossless(codec),
+    canEncode: await canEncodeLike(codec, await track.getSampleRate(), await track.getNumberOfChannels()),
+  }
+}
+
+/**
+ * The packets of an MP3, copied as they are into an MP4 file kept in memory. An MP4 has an index, so the
+ * browser's player finds any time exactly, on the same clock as the waveform and the export.
+ */
+async function listenCopy(track: InputAudioTrack): Promise<ArrayBuffer | null> {
+  try {
+    const decoderConfig = await track.getDecoderConfig()
+    if (!decoderConfig) return null
+    const target = new BufferTarget()
+    const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target })
+    const source = new EncodedAudioPacketSource('mp3')
+    output.addAudioTrack(source)
+    await output.start()
+    let first = true
+    for await (const packet of new EncodedPacketSink(track).packets()) {
+      await source.add(packet, first ? { decoderConfig } : undefined)
+      first = false
+    }
+    await output.finalize()
+    return target.buffer
+  } catch {
+    // The file itself is played then, as before.
+    return null
   }
 }
 

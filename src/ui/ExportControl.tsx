@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { type Clip, hasSpeed, rateOf, totalLength } from '../core/edit'
 import type { MediaData } from '../core/media'
-import { countCut } from '../core/stats'
-import { type ExportJob, exportName, startExport, startRender } from '../media/client'
+import { startExport, startRender } from '../media/client'
 import { planCopy, type Range } from '../media/plan'
 import type { ExportMode, RenderRequest } from '../media/protocol'
 import { CustomExportFields } from './CustomExportFields'
-import { deliver, exportLabel } from './deliver'
+import { exportLabel } from './deliver'
+import { ExportRunning } from './ExportRunning'
 import { ExportScope } from './ExportScope'
 import { type CustomExport, customFps, customSize, loadCustom, saveCustom } from './exportSettings'
 import { seconds } from './format'
+import { useExportJob } from './useExportJob'
 
 interface Props {
   file: File
@@ -50,10 +51,7 @@ export function ExportControl({ file, clips: allClips, media, onBusyChange, onMe
   const [kind, setKind] = useState<'original' | 'custom'>(() => (localStorage.getItem(KIND_KEY) === 'custom' && canEncode ? 'custom' : 'original'))
   const [custom, setCustom] = useState<CustomExport>(loadCustom)
   const [open, setOpen] = useState(false)
-  const [progress, setProgress] = useState<number | null>(null)
-  /** Sending the export back to the site it came from ("Edit in Snipr"). */
-  const [saving, setSaving] = useState<number | null>(null)
-  const job = useRef<ExportJob | null>(null)
+  const { progress, saving, run: runJob, cancel } = useExportJob(file.name, onBusyChange, onMessage)
   const menu = useRef<HTMLDivElement>(null)
   /** The whole edit, or only the selected part. Back to the whole edit when nothing is selected. */
   const [scope, setScope] = useState<'all' | 'part'>('all')
@@ -76,34 +74,16 @@ export function ExportControl({ file, clips: allClips, media, onBusyChange, onMe
     return () => window.removeEventListener('pointerdown', close)
   }, [open])
 
-  const run = async () => {
+  const run = () => {
     setOpen(false)
-    setProgress(0)
-    onBusyChange(true)
-    const j = kind === 'custom' || captions || speeds ? startCustom() : startExport(file, mode === 'copy' ? plan.ranges : ranges, mode, setProgress)
-    job.current = j
-    try {
-      const { blob, extension } = await j.done
-      const name = exportName(file.name, extension)
-      const said = await deliver(blob, name, (p) => setSaving(p))
-      countCut()
-      onMessage(said)
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      onMessage(/cancel/i.test(msg) ? 'Export canceled.' : `Export failed: ${msg}`)
-    } finally {
-      job.current = null
-      setProgress(null)
-      setSaving(null)
-      onBusyChange(false)
-    }
+    void runJob((setProgress) => (kind === 'custom' || captions || speeds ? startCustom(setProgress) : startExport(file, mode === 'copy' ? plan.ranges : ranges, mode, setProgress)))
   }
 
   /**
    * Custom settings, subtitles or a speed change: the cuts are rendered again into an MP4, like an edit of
    * the advanced editor. With "same as the original", at the original's size and frame rate.
    */
-  const startCustom = () => {
+  const startCustom = (setProgress: (value: number) => void) => {
     const v = media.info.video
     const original = kind !== 'custom'
     const size = original ? { width: v?.width ?? 1920, height: v?.height ?? 1080 } : customSize(custom, v?.width ?? 1920, v?.height ?? 1080)
@@ -146,32 +126,7 @@ export function ExportControl({ file, clips: allClips, media, onBusyChange, onMe
     saveCustom(c)
   }
 
-  if (saving !== null) {
-    return (
-      <div className="export is-running">
-        <div className="export-progress" role="progressbar" aria-valuenow={Math.round(saving * 100)} aria-valuemin={0} aria-valuemax={100}>
-          <span className="export-progress-fill" style={{ transform: `scaleX(${saving})` }} />
-          <span className="export-progress-label">
-            {exportLabel().replace('Save', 'Saving')} {Math.round(saving * 100)}%
-          </span>
-        </div>
-      </div>
-    )
-  }
-
-  if (progress !== null) {
-    return (
-      <div className="export is-running">
-        <div className="export-progress" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
-          <span className="export-progress-fill" style={{ transform: `scaleX(${progress})` }} />
-          <span className="export-progress-label">Exporting {Math.round(progress * 100)}%</span>
-        </div>
-        <button type="button" className="btn btn-quiet" onClick={() => job.current?.cancel()}>
-          Cancel
-        </button>
-      </div>
-    )
-  }
+  if (progress !== null || saving !== null) return <ExportRunning progress={progress} saving={saving} onCancel={cancel} />
 
   return (
     <div className="export" ref={menu}>

@@ -38,7 +38,15 @@ export interface TimelineOptions {
   layout: TimelineLayout
   /** Written on each clip (advanced editor). */
   label?: string
+  /**
+   * A sound edited alone: there is no picture row, and the waveform takes all the height of the box the
+   * timeline sits in (the canvas must then be laid out of the flow, or it would hold that box open).
+   */
+  fill?: boolean
 }
+
+/** The lowest a timeline that fills its box gets. */
+const MIN_FILL_H = 120
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
@@ -78,6 +86,7 @@ export class TimelineView {
   private layout: TimelineLayout
   private label: string
   private height: number
+  private fill: boolean
 
   private canvas: HTMLCanvasElement
   private playhead: HTMLElement
@@ -93,6 +102,7 @@ export class TimelineView {
     this.media = media
     this.layout = options.layout
     this.label = options.label ?? ''
+    this.fill = options.fill ?? false
     this.height = timelineHeight(this.layout)
     this.guide = document.createElement('div')
     this.guide.className = 'razor-guide'
@@ -218,6 +228,10 @@ export class TimelineView {
     const parent = this.canvas.parentElement!
     const dpr = window.devicePixelRatio || 1
     this.width = parent.clientWidth
+    if (this.fill) {
+      this.height = Math.max(MIN_FILL_H, parent.clientHeight)
+      this.layout = { thumbH: 0, gap: 0, waveH: this.height - TRACK_TOP - 10 }
+    }
     this.canvas.width = Math.round(this.width * dpr)
     this.canvas.height = Math.round(this.height * dpr)
     this.canvas.style.width = `${this.width}px`
@@ -230,7 +244,8 @@ export class TimelineView {
   private readColors() {
     this.colors = {
       clip: css('--tl-clip'),
-      wave: css('--tl-wave'),
+      // Alone on the page, the waveform is the picture: brighter than under the thumbnails of a video.
+      wave: css(this.fill ? '--tl-wave-solo' : '--tl-wave'),
       waveBg: css('--tl-wave-bg'),
       ruler: css('--muted'),
       rulerFont: `11px ${css('--mono')}`,

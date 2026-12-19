@@ -10,10 +10,12 @@ import { timecode } from './format'
 import { findSilences, removedLength, removeSourceRanges } from '../core/silence'
 import { CaptionsIcon, FastIcon, PauseIcon, PlayIcon, ScissorsIcon, SilenceIcon, TrashIcon, UndoIcon } from './icons'
 import { ModeSwitch } from './ModeSwitch'
+import { SoundExportControl } from './SoundExportControl'
 import { SpeedMenu } from './SpeedMenu'
 import { Timeline, type TimelineHandle } from './Timeline'
 import { HomeLink } from './HomeLink'
 import { useHoldToDouble } from './holdToDouble'
+import { MEDIA_ACCEPT } from './mediaFiles'
 import { type Captions, loadCaptions, placeCaptions, saveCaptions } from '../core/captions'
 import { captionFonts } from './subtitles/fonts'
 import { SubtitleLayer, SubtitlesPanel } from './subtitles/Subtitles'
@@ -42,8 +44,10 @@ const mod = isMac ? '⌘' : 'Ctrl+'
 const touchScreen = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
 export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvanced }: Props) {
+  /** A sound edited alone: no picture, so the waveform takes the place of the preview. */
+  const sound = media.info.video === null
   const [store] = useState(() => new EditorStore(media.info.duration, fileKey(file)))
-  const [player] = useState(() => new Player(url))
+  const [player] = useState(() => new Player(url, sound))
   const state = useSyncExternalStore(store.subscribe, store.getState)
   const playing = useSyncExternalStore(
     (l) => player.subscribe(l),
@@ -60,7 +64,8 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
   const [toast, setToast] = useState<Toast | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
-  const frameRate = media.info.video?.frameRate || 30
+  // The arrow keys step by one frame; a sound has none, so by a fiftieth of a second.
+  const frameRate = media.info.video?.frameRate || (sound ? 50 : 30)
   const previewHost = useRef<HTMLDivElement>(null)
   const timeEl = useRef<HTMLSpanElement>(null)
   const timeline = useRef<TimelineHandle>(null)
@@ -76,7 +81,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
     [key],
   )
   const placed = useMemo(() => (captions ? placeCaptions(captions.captions, state.clips) : []), [captions, state.clips])
-  const burned = captions?.on && placed.length && canUsePro() ? { placed, style: captions.style, fonts: captionFonts() } : null
+  const burned = !sound && captions?.on && placed.length && canUsePro() ? { placed, style: captions.style, fonts: captionFonts() } : null
 
   // The selected clip or passage, for "export the selection only".
   const part = useMemo(() => {
@@ -95,26 +100,29 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
     }
     const kept = keepRange(clips, a, b)
     if (!kept.length) return null
-    const partPlaced = captions?.on && canUsePro() ? placeCaptions(captions.captions, kept) : []
+    const partPlaced = !sound && captions?.on && canUsePro() ? placeCaptions(captions.captions, kept) : []
     return {
       clips: kept,
       length: totalLength(kept),
       captions: partPlaced.length && captions ? { placed: partPlaced, style: captions.style, fonts: captionFonts() } : null,
     }
-  }, [state, captions])
+  }, [state, captions, sound])
 
   // Hold the right half of the preview: 2x while held.
   useHoldToDouble(previewHost, player)
 
   // Mount the player, keep it in sync with the edit, restore earlier cuts on this same file.
   useEffect(() => {
-    previewHost.current!.appendChild(player.element)
+    // A sound plays without being on the page.
+    previewHost.current?.appendChild(player.element)
     player.onError = (reason) => {
-      const codec = media.info.video?.codec?.toUpperCase() ?? 'this'
+      const codec = (sound ? media.info.audio?.codec : media.info.video?.codec)?.toUpperCase() ?? 'this'
       setPreviewError(
-        reason === 'unsupported'
-          ? `This browser can’t play ${codec} video, so there is no preview. You can still cut and export. For a preview, open Snipr in Chrome, Edge or Safari.`
-          : `The preview stopped: ${reason}`,
+        reason !== 'unsupported'
+          ? `${sound ? 'Playback' : 'The preview'} stopped: ${reason}`
+          : sound
+            ? `This browser can’t play ${codec} sound. You can still cut and export. To hear it, open Snipr in Chrome, Edge or Safari.`
+            : `This browser can’t play ${codec} video, so there is no preview. You can still cut and export. For a preview, open Snipr in Chrome, Edge or Safari.`,
       )
     }
     let lastClips = store.getState().clips
@@ -134,7 +142,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
     if (initialClips?.length) store.commit(initialClips)
     else if (store.restore()) {
       setToast({
-        text: 'Your earlier cuts on this video are back.',
+        text: `Your earlier cuts on this ${sound ? 'sound' : 'video'} are back.`,
         action: {
           label: 'Start over',
           run: () => store.commit([makeClip(0, media.info.duration)]),
@@ -338,14 +346,14 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
   return (
     <div className="editor">
       <header className="bar">
-        <HomeLink warning="Your cuts stay saved in this browser: drop the same video again to pick up where you left off." onLeave={onHome} disabled={exporting} />
-        <button type="button" className="file-name" onClick={() => fileInput.current?.click()} data-tip="open another video" disabled={exporting}>
+        <HomeLink warning={`Your cuts stay saved in this browser: drop the same ${sound ? 'sound' : 'video'} again to pick up where you left off.`} onLeave={onHome} disabled={exporting} />
+        <button type="button" className="file-name" onClick={() => fileInput.current?.click()} data-tip="open another video or sound" disabled={exporting}>
           {file.name}
         </button>
         <input
           ref={fileInput}
           type="file"
-          accept="video/*,.mov,.mp4,.m4v,.webm,.mkv"
+          accept={MEDIA_ACCEPT}
           hidden
           onChange={(e) => {
             const f = e.target.files?.[0]
@@ -356,48 +364,65 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
         <ModeSwitch mode="simple" onChange={() => onAdvanced(state.clips)} disabled={exporting} />
         <div className="bar-actions">
           {undoRedo('only-wide')}
-          <ExportControl
-            file={file}
-            clips={state.clips}
-            media={media}
-            captions={burned}
-            part={part}
-            onBusyChange={setExporting}
-            onMessage={(text) => setToast({ text })}
-          />
+          {sound ? (
+            <SoundExportControl file={file} clips={state.clips} media={media} part={part} onBusyChange={setExporting} onMessage={(text) => setToast({ text })} />
+          ) : (
+            <ExportControl
+              file={file}
+              clips={state.clips}
+              media={media}
+              captions={burned}
+              part={part}
+              onBusyChange={setExporting}
+              onMessage={(text) => setToast({ text })}
+            />
+          )}
         </div>
       </header>
 
-      <main className={`stage ${subsOpen ? 'has-panel' : ''}`}>
-        <div className="stage-view">
-          <div className="preview" ref={previewHost} style={{ aspectRatio: `${width} / ${height}`, width: `min(100cqw, calc(100cqh * ${width / height}))` }} onClick={() => player.toggle()}>
-            {captions?.on && canUsePro() && <SubtitleLayer player={player} placed={placed} style={captions.style} />}
-            {previewError && <p className="preview-error">{previewError}</p>}
-            {rate > 1 && (
-              <span className="preview-rate" aria-live="polite">
-                {rate * speed}× <FastIcon />
-              </span>
-            )}
+      {sound ? (
+        // The waveform is the whole picture of a sound: the timeline, as tall as the room there is.
+        <main className="stage stage-sound">
+          <Timeline ref={timeline} store={store} player={player} media={media} fill />
+          {previewError && <p className="preview-error">{previewError}</p>}
+          {rate > 1 && (
+            <span className="preview-rate" aria-live="polite">
+              {rate * speed}× <FastIcon />
+            </span>
+          )}
+        </main>
+      ) : (
+        <main className={`stage ${subsOpen ? 'has-panel' : ''}`}>
+          <div className="stage-view">
+            <div className="preview" ref={previewHost} style={{ aspectRatio: `${width} / ${height}`, width: `min(100cqw, calc(100cqh * ${width / height}))` }} onClick={() => player.toggle()}>
+              {captions?.on && canUsePro() && <SubtitleLayer player={player} placed={placed} style={captions.style} />}
+              {previewError && <p className="preview-error">{previewError}</p>}
+              {rate > 1 && (
+                <span className="preview-rate" aria-live="polite">
+                  {rate * speed}× <FastIcon />
+                </span>
+              )}
+            </div>
           </div>
-        </div>
-        {subsOpen && (
-          <SubtitlesPanel
-            file={file}
-            clips={state.clips}
-            hasSound={Boolean(media.info.audio)}
-            player={player}
-            placed={placed}
-            captions={captions}
-            onChange={(c) => {
-              const before = captions
-              setCaptions(c)
-              if (!c && before) setToast({ text: 'Subtitles removed.', action: { label: 'Undo', run: () => setCaptions(before) } })
-            }}
-            onClose={() => setSubsOpen(false)}
-            onMessage={(text) => setToast({ text })}
-          />
-        )}
-      </main>
+          {subsOpen && (
+            <SubtitlesPanel
+              file={file}
+              clips={state.clips}
+              hasSound={Boolean(media.info.audio)}
+              player={player}
+              placed={placed}
+              captions={captions}
+              onChange={(c) => {
+                const before = captions
+                setCaptions(c)
+                if (!c && before) setToast({ text: 'Subtitles removed.', action: { label: 'Undo', run: () => setCaptions(before) } })
+              }}
+              onClose={() => setSubsOpen(false)}
+              onMessage={(text) => setToast({ text })}
+            />
+          )}
+        </main>
+      )}
 
       <section className="controls" aria-label="Playback and editing">
         <button type="button" className="btn btn-play" onClick={() => player.toggle()} aria-label={playing ? 'Pause (Space)' : 'Play (Space)'}>
@@ -405,7 +430,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
         </button>
         <span className="time" ref={timeEl} aria-live="off" />
         {undoRedo('only-narrow')}
-        <div className="tools">
+        <div className={sound ? 'tools is-sound' : 'tools'}>
           <button type="button" className="btn" onClick={split} data-tip="split at the playhead (S)">
             <ScissorsIcon /> Split
           </button>
@@ -419,17 +444,20 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
           >
             <SilenceIcon /> Silences
           </button>
-          <button
-            type="button"
-            className={`btn ${subsOpen ? 'is-on' : ''} ${proComingSoon ? 'is-locked' : ''}`}
-            onClick={toggleSubtitles}
-            disabled={exporting}
-            aria-pressed={subsOpen}
-            aria-disabled={proComingSoon || undefined}
-            data-tip={proComingSoon ? 'auto subtitles: pro, coming soon' : 'words on screen, made on your computer (pro)'}
-          >
-            <CaptionsIcon /> Subtitles
-          </button>
+          {/* Subtitles are burned into the picture: a sound has none. */}
+          {!sound && (
+            <button
+              type="button"
+              className={`btn ${subsOpen ? 'is-on' : ''} ${proComingSoon ? 'is-locked' : ''}`}
+              onClick={toggleSubtitles}
+              disabled={exporting}
+              aria-pressed={subsOpen}
+              aria-disabled={proComingSoon || undefined}
+              data-tip={proComingSoon ? 'auto subtitles: pro, coming soon' : 'words on screen, made on your computer (pro)'}
+            >
+              <CaptionsIcon /> Subtitles
+            </button>
+          )}
           <SpeedMenu value={speed} boost={rate > 1 ? rate : 1} onChange={(v) => player.setSpeed(v)} />
           <button type="button" className="btn btn-danger" onClick={remove} disabled={!hasSelection} data-tip="delete the selection (⌫)">
             <TrashIcon /> Delete
@@ -445,7 +473,7 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
         </div>
       </section>
 
-      <Timeline ref={timeline} store={store} player={player} media={media} />
+      {!sound && <Timeline ref={timeline} store={store} player={player} media={media} />}
 
       <p className="hint">
         {state.selection?.kind === 'clip'
@@ -459,8 +487,8 @@ export function Editor({ file, url, media, onOpen, onHome, initialClips, onAdvan
           : edited
             ? 'Drag across another passage to remove it, or export when you’re done.'
             : touchScreen
-              ? 'Drag across a passage on the timeline, then tap Delete. Pinch the timeline to zoom.'
-              : 'Drag across a passage on the timeline, then press Delete. Or press S to split at the playhead.'}
+              ? `Drag across a passage ${sound ? 'of the sound' : 'on the timeline'}, then tap Delete. Pinch ${sound ? 'it' : 'the timeline'} to zoom.`
+              : `Drag across a passage ${sound ? 'of the sound' : 'on the timeline'}, then press Delete. Or press S to split at the playhead.`}
       </p>
 
       {toast && (

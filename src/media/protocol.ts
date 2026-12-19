@@ -23,13 +23,37 @@ export interface MediaInfo {
     sampleRate: number
     channels: number
     canDecode: boolean
+    /** Bits per second, measured on the file. Absent when unknown. */
+    bitrate?: number
+    /** How long one encoded packet lasts, in seconds: how far a cut can move when the sound is copied as it is. */
+    packet?: number
+    /** Nothing is lost when it is written again (WAV, FLAC). */
+    lossless?: boolean
+    /** Whether this browser can write this codec again, for a cut exact to the sample. */
+    canEncode?: boolean
   } | null
 }
 
-export type AnalyzeRequest = { type: 'analyze'; file: File; thumbHeight: number; allowAudioOnly?: boolean }
+export type AnalyzeRequest = {
+  type: 'analyze'
+  file: File
+  thumbHeight: number
+  allowAudioOnly?: boolean
+  /** Whether this browser plays MP3 sound stored in an MP4 file: then an MP3 gets a copy to listen to (see `listen`). */
+  mp3InMp4?: boolean
+}
 
 export type AnalyzeEvent =
-  | { type: 'info'; info: MediaInfo }
+  | {
+      type: 'info'
+      info: MediaInfo
+      /**
+       * For an MP3 edited alone: the same sound, repacked as an MP4 file, to play instead of the file. An MP3
+       * has no index, so the browser's player guesses where a time is and lands up to half a second off
+       * (seconds, for some files): what you hear at the playhead would not be what the export cuts.
+       */
+      listen?: ArrayBuffer
+    }
   | { type: 'keyframes'; times: Float64Array }
   | { type: 'thumb'; time: number; bitmap: ImageBitmap }
   | { type: 'waveform'; peaks: Float32Array; rate: number; done: boolean }
@@ -37,12 +61,23 @@ export type AnalyzeEvent =
 
 export type ExportMode = 'copy' | 'exact'
 
+/** The file a sound is exported to: like the original, or another format. */
+export type AudioFormat = 'source' | 'mp3' | 'wav' | 'm4a'
+
+export interface AudioExportSettings {
+  format: AudioFormat
+  /** For MP3 and M4A written again in a chosen format. */
+  quality: 'low' | 'medium' | 'high'
+}
+
 export interface ExportRequest {
   type: 'export'
   file: File
   /** Source ranges to keep, in order. */
   ranges: [number, number][]
   mode: ExportMode
+  /** Set to export the sound alone (a file with no picture). */
+  audio?: AudioExportSettings
 }
 
 export type ExportEvent =
